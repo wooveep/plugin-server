@@ -1753,7 +1753,7 @@
         }
       },
       "metadataDir": "plugins/wasm-go/resources/plugins/ai-proxy",
-      "declaredVersion": "2.0.104"
+      "declaredVersion": "2.0.105"
     },
     {
       "logicalId": "ai-quota",

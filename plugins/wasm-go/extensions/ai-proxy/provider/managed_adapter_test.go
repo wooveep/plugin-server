@@ -13,7 +13,7 @@ import (
 
 type managedAdapterContext struct{ *mapCtx }
 
-func TestManagedResponsesQwenPlusCompatibleOutputLimit(t *testing.T) {
+func TestManagedResponsesQwenCompatibleUsesTargetOutputLimit(t *testing.T) {
 	var config ProviderConfig
 	config.FromJson(gjson.Parse(`{"type":"qwen","qwenEnableCompatible":true,"apiTokens":["test-key"]}`))
 	require.NoError(t, config.Validate())
@@ -21,27 +21,32 @@ func TestManagedResponsesQwenPlusCompatibleOutputLimit(t *testing.T) {
 	require.NoError(t, err)
 
 	for _, test := range []struct {
-		name  string
-		model string
-		limit int
-		want  int64
+		name       string
+		model      string
+		requested  int
+		configured int
+		want       int64
 	}{
-		{"above limit", "qwen-plus", 393216, 32768},
-		{"at limit", "qwen-plus", 32768, 32768},
-		{"below limit", "qwen-plus", 64, 64},
-		{"different model", "qwen3.6-plus", 65536, 65536},
+		{"above limit", "qwen-plus", 393216, 32768, 32768},
+		{"at limit", "qwen-plus", 32768, 32768, 32768},
+		{"below limit", "qwen-plus", 64, 32768, 64},
+		{"higher configured limit", "qwen-plus", 393216, 65536, 65536},
+		{"smaller configured limit", "qwen-plus", 393216, 8192, 8192},
+		{"no configured limit", "qwen-plus", 393216, 0, 393216},
+		{"different model limit", "qwen3.6-plus", 393216, 65536, 65536},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			body := []byte(fmt.Sprintf(`{"model":"public-alias","input":"Reply OK.","stream":true,"max_output_tokens":%d}`, test.limit))
+			body := []byte(fmt.Sprintf(`{"model":"public-alias","input":"Reply OK.","stream":true,"max_output_tokens":%d}`, test.requested))
 			request, err := DecodeCanonicalRequest(canonical.ProtocolOpenAIResponses, body)
 			require.NoError(t, err)
 			target := adapter.ResolveCanonicalTarget("openai_chat", true, test.model)
+			target.MaxOutputTokens = test.configured
 			outbound, err := adapter.PrepareCanonical(nil, request, target, make(http.Header), "test-key")
 			require.NoError(t, err)
 			require.Equal(t, test.model, gjson.GetBytes(outbound, "model").String())
 			require.Equal(t, test.want, gjson.GetBytes(outbound, "max_completion_tokens").Int())
 			require.False(t, gjson.GetBytes(outbound, "max_tokens").Exists())
-			require.Equal(t, test.limit, request.Limits.Value.Val)
+			require.Equal(t, test.requested, request.Limits.Value.Val)
 		})
 	}
 }
