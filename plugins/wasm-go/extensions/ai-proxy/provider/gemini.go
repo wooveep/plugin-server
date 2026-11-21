@@ -526,7 +526,13 @@ func (g *geminiProvider) applyUnmanagedGeminiPromptCache(ctx wrapper.HttpContext
 		Model:      model,
 		WireFormat: WireGeminiGenerateContent,
 	})
-	if !cap.Supported || cap.Mechanism != PromptCacheIndependentResource {
+	if !cap.Supported {
+		if stripped, changed, stripErr := StripExplicitPromptCacheFields(WireGeminiGenerateContent, request); stripErr == nil && changed {
+			request = stripped
+		}
+		return finishSync(request)
+	}
+	if cap.Mechanism != PromptCacheIndependentResource {
 		return finishSync(request)
 	}
 	split, ok, err := ExtractGeminiCacheablePrefix(request, cap)

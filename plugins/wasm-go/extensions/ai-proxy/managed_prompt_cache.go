@@ -87,12 +87,13 @@ func putRedisPromptCacheEntry(managed *managedExecutionConfig, scopeKey string, 
 	supplier.StoreGeminiCachedContent(scopeKey, entry, nil, client, now)
 }
 
-func resolveManagedPromptCacheCapability(managed *managedExecutionConfig, streaming bool) supplier.PromptCacheCapability {
+func managedPromptCacheAutoDisabled(managed *managedExecutionConfig) bool {
+	return managed != nil && managed.settings.PromptCache != nil && managed.settings.PromptCache.Enabled != nil && !*managed.settings.PromptCache.Enabled
+}
+
+func resolveManagedUpstreamPromptCacheCapability(managed *managedExecutionConfig, streaming bool) (supplier.PromptCacheCapability, supplier.WireFormat) {
 	if managed == nil || managed.settings.ProtocolMode == "passthrough" || managedOperation(managed) != "text_generate" {
-		return supplier.PromptCacheCapability{}
-	}
-	if pc := managed.settings.PromptCache; pc != nil && pc.Enabled != nil && !*pc.Enabled {
-		return supplier.PromptCacheCapability{}
+		return supplier.PromptCacheCapability{}, ""
 	}
 	target := resolveManagedCanonicalTarget(managed, streaming)
 	input := supplier.PromptCacheTargetInput{
@@ -112,21 +113,39 @@ func resolveManagedPromptCacheCapability(managed *managedExecutionConfig, stream
 			input.ExplicitTTL = time.Duration(pc.TTLSeconds) * time.Second
 		}
 	}
-	return supplier.ResolvePromptCacheCapability(input)
+	return supplier.ResolvePromptCacheCapability(input), target.WireFormat
 }
 
-// applyManagedInRequestPromptCache injects an explicit breakpoint into the
-// current attempt's outbound request copy when the target supports in-request
-// explicit prompt caching.
+func resolveManagedPromptCacheCapability(managed *managedExecutionConfig, streaming bool) supplier.PromptCacheCapability {
+	if managedPromptCacheAutoDisabled(managed) {
+		return supplier.PromptCacheCapability{}
+	}
+	cap, _ := resolveManagedUpstreamPromptCacheCapability(managed, streaming)
+	return cap
+}
+
+// applyManagedInRequestPromptCache strips client-supplied explicit cache fields
+// when the target upstream does not support explicit cache writes, honors the
+// per-binding prompt_cache.enabled=false toggle to skip auto injection, and
+// otherwise injects an explicit breakpoint into the current attempt's outbound
+// request copy when the target supports in-request explicit prompt caching.
 func applyManagedInRequestPromptCache(managed *managedExecutionConfig, request *managedProtocolRequest) {
-	if managed == nil || request == nil || len(request.Body) == 0 {
+	if managed == nil || request == nil || len(request.Body) == 0 || managed.settings.ProtocolMode == "passthrough" || managedOperation(managed) != "text_generate" {
 		return
 	}
-	cap := resolveManagedPromptCacheCapability(managed, request.Streaming)
-	if !cap.Supported || cap.Mechanism != supplier.PromptCacheInRequestBreakpoint {
+	upstreamCap, wireFormat := resolveManagedUpstreamPromptCacheCapability(managed, request.Streaming)
+	if !upstreamCap.Supported {
+		if stripped, changed, err := supplier.StripExplicitPromptCacheFields(wireFormat, request.Body); err != nil {
+			log.Warnf("ai-proxy explicit prompt cache strip skipped: %v", err)
+		} else if changed {
+			request.Body = stripped
+		}
 		return
 	}
-	modified, applied, err := supplier.ApplyInRequestExplicitPromptCache(request.Body, cap)
+	if managedPromptCacheAutoDisabled(managed) || upstreamCap.Mechanism != supplier.PromptCacheInRequestBreakpoint {
+		return
+	}
+	modified, applied, err := supplier.ApplyInRequestExplicitPromptCache(request.Body, upstreamCap)
 	if err != nil {
 		log.Warnf("ai-proxy explicit prompt cache skipped: %v", err)
 		return
@@ -198,11 +217,23 @@ func prepareManagedIndependentPromptCache(
 		return request, false
 	}
 	managed := state.config
-	cap := resolveManagedPromptCacheCapability(managed, request.Streaming)
-	if !cap.Supported || cap.Mechanism != supplier.PromptCacheIndependentResource {
+	if managed == nil || managed.settings.ProtocolMode == "passthrough" || managedOperation(managed) != "text_generate" {
 		state.promptCacheResolved = true
 		return request, false
 	}
+	upstreamCap, wireFormat := resolveManagedUpstreamPromptCacheCapability(managed, request.Streaming)
+	if !upstreamCap.Supported {
+		if stripped, changed, err := supplier.StripExplicitPromptCacheFields(wireFormat, request.Body); err == nil && changed {
+			request.Body = stripped
+		}
+		state.promptCacheResolved = true
+		return request, false
+	}
+	if managedPromptCacheAutoDisabled(managed) || upstreamCap.Mechanism != supplier.PromptCacheIndependentResource {
+		state.promptCacheResolved = true
+		return request, false
+	}
+	cap := upstreamCap
 
 	split, ok, err := supplier.ExtractGeminiCacheablePrefix(request.Body, cap)
 	if err != nil || !ok {

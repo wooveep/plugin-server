@@ -280,7 +280,11 @@ func (m *openaiProvider) TransformRequestBody(ctx wrapper.HttpContext, apiName A
 				Model:      model,
 				WireFormat: wireFormat,
 			})
-			if updated, applied, cacheErr := ApplyInRequestExplicitPromptCache(transformed, cap); cacheErr == nil && applied {
+			if !cap.Supported {
+				if stripped, changed, stripErr := StripExplicitPromptCacheFields(wireFormat, transformed); stripErr == nil && changed {
+					transformed = stripped
+				}
+			} else if updated, applied, cacheErr := ApplyInRequestExplicitPromptCache(transformed, cap); cacheErr == nil && applied {
 				transformed = updated
 			}
 		}

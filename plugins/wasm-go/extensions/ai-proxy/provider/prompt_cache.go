@@ -699,6 +699,143 @@ func hasExplicitPromptCacheMarkerForFormat(body []byte, wireFormat WireFormat, c
 	return false
 }
 
+// StripExplicitPromptCacheFields removes client-supplied explicit prompt cache
+// fields from an outbound request body when the target upstream does not support
+// explicit cache writes.
+//
+// Copy-on-write: returns the original body slice with stripped=false when no
+// explicit cache fields are present, and never mutates body in place.
+func StripExplicitPromptCacheFields(wireFormat WireFormat, body []byte) ([]byte, bool, error) {
+	if len(body) == 0 {
+		return body, false, nil
+	}
+	parsed := gjson.ParseBytes(body)
+	if !parsed.IsObject() {
+		return body, false, nil
+	}
+
+	var paths []string
+	appendIfExists := func(parent gjson.Result, path, key string) {
+		if parent.Get(key).Exists() {
+			paths = append(paths, path)
+		}
+	}
+
+	switch wireFormat {
+	case WireGeminiGenerateContent:
+		appendIfExists(parsed, "cachedContent", "cachedContent")
+		appendIfExists(parsed, "cached_content", "cached_content")
+
+	case WireChatCompletions:
+		appendIfExists(parsed, "cache_control", "cache_control")
+		appendIfExists(parsed, "prompt_cache_breakpoint", "prompt_cache_breakpoint")
+		appendIfExists(parsed, "prompt_cache_options", "prompt_cache_options")
+		collectArrayFieldPaths(&paths, parsed, "tools", "cache_control")
+		collectMessageCacheFieldPaths(&paths, parsed, "messages", true, false)
+
+	case WireOpenAIResponses:
+		appendIfExists(parsed, "cache_control", "cache_control")
+		appendIfExists(parsed, "prompt_cache_breakpoint", "prompt_cache_breakpoint")
+		appendIfExists(parsed, "prompt_cache_options", "prompt_cache_options")
+		collectArrayFieldPaths(&paths, parsed, "tools", "cache_control")
+		collectMessageCacheFieldPaths(&paths, parsed, "input", true, false)
+
+	case WireAnthropicMessages:
+		appendIfExists(parsed, "cache_control", "cache_control")
+		collectArrayFieldPaths(&paths, parsed, "system", "cache_control")
+		collectArrayFieldPaths(&paths, parsed, "tools", "cache_control")
+		collectMessageCacheFieldPaths(&paths, parsed, "messages", false, true)
+
+	case WireDashScopeText, WireDashScopeMultimodal:
+		appendIfExists(parsed, "cache_control", "cache_control")
+		collectArrayFieldPaths(&paths, parsed, "parameters.tools", "cache_control")
+		collectMessageCacheFieldPaths(&paths, parsed, "input.messages", false, false)
+
+	default:
+		appendIfExists(parsed, "cachedContent", "cachedContent")
+		appendIfExists(parsed, "cached_content", "cached_content")
+		appendIfExists(parsed, "cache_control", "cache_control")
+		appendIfExists(parsed, "prompt_cache_breakpoint", "prompt_cache_breakpoint")
+		appendIfExists(parsed, "prompt_cache_options", "prompt_cache_options")
+		collectArrayFieldPaths(&paths, parsed, "system", "cache_control")
+		collectArrayFieldPaths(&paths, parsed, "tools", "cache_control")
+		collectArrayFieldPaths(&paths, parsed, "parameters.tools", "cache_control")
+		collectMessageCacheFieldPaths(&paths, parsed, "messages", true, true)
+		collectMessageCacheFieldPaths(&paths, parsed, "input.messages", false, false)
+		collectMessageCacheFieldPaths(&paths, parsed, "input", true, false)
+	}
+
+	if len(paths) == 0 {
+		return body, false, nil
+	}
+	out := bytes.Clone(body)
+	var err error
+	for _, p := range paths {
+		out, err = sjson.DeleteBytes(out, p)
+		if err != nil {
+			return body, false, err
+		}
+	}
+	return out, true, nil
+}
+
+func collectArrayFieldPaths(paths *[]string, root gjson.Result, arrayPath, field string) {
+	arr := root.Get(arrayPath)
+	if !arr.IsArray() {
+		return
+	}
+	for i, item := range arr.Array() {
+		if item.IsObject() && item.Get(field).Exists() {
+			*paths = append(*paths, arrayPath+"."+strconv.Itoa(i)+"."+field)
+		}
+	}
+}
+
+func collectMessageCacheFieldPaths(paths *[]string, root gjson.Result, arrayPath string, includeOpenAIBreakpoint, includeNestedContent bool) {
+	arr := root.Get(arrayPath)
+	if !arr.IsArray() {
+		return
+	}
+	for i, msg := range arr.Array() {
+		if !msg.IsObject() {
+			continue
+		}
+		prefix := arrayPath + "." + strconv.Itoa(i)
+		if msg.Get("cache_control").Exists() {
+			*paths = append(*paths, prefix+".cache_control")
+		}
+		if includeOpenAIBreakpoint && msg.Get("prompt_cache_breakpoint").Exists() {
+			*paths = append(*paths, prefix+".prompt_cache_breakpoint")
+		}
+		content := msg.Get("content")
+		if !content.IsArray() {
+			continue
+		}
+		for j, block := range content.Array() {
+			if !block.IsObject() {
+				continue
+			}
+			blockPrefix := prefix + ".content." + strconv.Itoa(j)
+			if block.Get("cache_control").Exists() {
+				*paths = append(*paths, blockPrefix+".cache_control")
+			}
+			if includeOpenAIBreakpoint && block.Get("prompt_cache_breakpoint").Exists() {
+				*paths = append(*paths, blockPrefix+".prompt_cache_breakpoint")
+			}
+			if includeNestedContent {
+				nested := block.Get("content")
+				if nested.IsArray() {
+					for k, sub := range nested.Array() {
+						if sub.IsObject() && sub.Get("cache_control").Exists() {
+							*paths = append(*paths, blockPrefix+".content."+strconv.Itoa(k)+".cache_control")
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
 // ApplyInRequestExplicitPromptCache inspects an outbound wire body for an
 // in-request breakpoint target and injects a single ephemeral breakpoint at the
 // last qualified stable block before the current dynamic user turn.

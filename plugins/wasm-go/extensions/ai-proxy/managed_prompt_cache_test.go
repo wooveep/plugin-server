@@ -1181,4 +1181,331 @@ func TestPromptCache_ExplicitDisabledOverridesBuiltinCapability(t *testing.T) {
 		require.Len(t, callouts, 1, "enabled=false must dispatch generation directly with 0 cachedContents creates")
 		require.False(t, gjson.GetBytes(callouts[0].Body, "cachedContent").Exists())
 	})
+
+	t.Run("bailian_beijing_qwen_plus_explicit_false_preserves_client_supplied_cache_control", func(t *testing.T) {
+		fixture := bailianBeijingChatFixture(t, "qwen-plus")
+		settings := fixture["managed_execution"].(managedSettings)
+		settings.PromptCache = &managedPromptCacheSettings{Enabled: boolPtr(false)}
+		fixture["managed_execution"] = settings
+
+		clientWithCC, _ := json.Marshal(map[string]any{
+			"model": "qwen-plus",
+			"messages": []map[string]any{
+				{
+					"role": "system",
+					"content": []map[string]any{
+						{"type": "text", "text": doc, "cache_control": map[string]string{"type": "ephemeral"}},
+					},
+				},
+				{"role": "user", "content": "Q1"},
+			},
+		})
+		h := newManagedHost(t, fixture)
+		h.start(t, orig, clientWithCC)
+		callouts := h.host.GetCalloutAttributesFromContext(h.id)
+		require.Len(t, callouts, 1)
+		require.Equal(t, "ephemeral", gjson.GetBytes(callouts[0].Body, "messages.0.content.0.cache_control.type").String())
+	})
+}
+
+func TestPromptCache_StripUnsupportedClientFieldsAndFailoverIsolation(t *testing.T) {
+	doc := promptCacheLongDoc("strip-unsupported")
+
+	t.Run("bailian_qwen_max_strips_client_cache_control_and_meters_implicit", func(t *testing.T) {
+		h := newManagedHost(t, bailianBeijingChatFixture(t, "qwen-max"))
+		origBody, _ := json.Marshal(map[string]any{
+			"model": "public-model",
+			"tools": []map[string]any{
+				{"type": "function", "cache_control": map[string]string{"type": "ephemeral"}, "function": map[string]any{"name": "get_weather"}},
+			},
+			"messages": []map[string]any{
+				{
+					"role": "system",
+					"content": []map[string]any{
+						{"type": "text", "text": doc, "cache_control": map[string]string{"type": "ephemeral"}},
+					},
+				},
+				{"role": "user", "content": "Q1"},
+			},
+		})
+		mappedBody, _ := json.Marshal(map[string]any{
+			"model": "qwen-max",
+			"tools": []map[string]any{
+				{"type": "function", "cache_control": map[string]string{"type": "ephemeral"}, "function": map[string]any{"name": "get_weather"}},
+			},
+			"messages": []map[string]any{
+				{
+					"role": "system",
+					"content": []map[string]any{
+						{"type": "text", "text": doc, "cache_control": map[string]string{"type": "ephemeral"}},
+					},
+				},
+				{"role": "user", "content": "Q1"},
+			},
+		})
+		h.start(t, origBody, mappedBody)
+		callouts := h.host.GetCalloutAttributesFromContext(h.id)
+		require.Len(t, callouts, 1)
+		sent := callouts[0].Body
+		require.False(t, gjson.GetBytes(sent, "messages.0.content.0.cache_control").Exists())
+		require.False(t, gjson.GetBytes(sent, "tools.0.cache_control").Exists())
+		require.Equal(t, doc, gjson.GetBytes(sent, "messages.0.content.0.text").String())
+		require.Equal(t, "get_weather", gjson.GetBytes(sent, "tools.0.function.name").String())
+		require.Equal(t, managedCacheImplicit, h.ctx.GetContext(managedExecutionContextKey).(*managedExecutionState).cacheMode)
+	})
+
+	t.Run("deepseek_chat_strips_client_cache_control_and_meters_implicit", func(t *testing.T) {
+		fixture := managedConfigFixture()
+		fixture["provider"] = json.RawMessage(`{"type":"deepseek","apiTokens":["ds-key"]}`)
+		release := fixture["_modelfusion_execution"].(managedRelease)
+		release.Descriptor.UpstreamModel = "deepseek-chat"
+		release.Descriptor.Transport.Host = "api.deepseek.com"
+		release.Descriptor.Transport.SNI = "api.deepseek.com"
+		descRaw, err := json.Marshal(release.Descriptor)
+		require.NoError(t, err)
+		release.Descriptor.DescriptorDigest, err = managedDescriptorDigest(descRaw)
+		require.NoError(t, err)
+		fixture["_modelfusion_execution"] = release
+		settings := fixture["managed_execution"].(managedSettings)
+		settings.Authority = "api.deepseek.com"
+		fixture["managed_execution"] = settings
+
+		h := newManagedHost(t, fixture)
+		origBody, _ := json.Marshal(map[string]any{
+			"model": "public-model",
+			"messages": []map[string]any{
+				{"role": "system", "content": []map[string]any{{"type": "text", "text": doc, "cache_control": map[string]string{"type": "ephemeral"}}}},
+				{"role": "user", "content": "Q1"},
+			},
+		})
+		mappedBody, _ := json.Marshal(map[string]any{
+			"model": "deepseek-chat",
+			"messages": []map[string]any{
+				{"role": "system", "content": []map[string]any{{"type": "text", "text": doc, "cache_control": map[string]string{"type": "ephemeral"}}}},
+				{"role": "user", "content": "Q1"},
+			},
+		})
+		h.start(t, origBody, mappedBody)
+		callouts := h.host.GetCalloutAttributesFromContext(h.id)
+		require.Len(t, callouts, 1)
+		require.False(t, gjson.GetBytes(callouts[0].Body, "messages.0.content.0.cache_control").Exists())
+		require.Equal(t, doc, gjson.GetBytes(callouts[0].Body, "messages.0.content.0.text").String())
+		require.Equal(t, managedCacheImplicit, h.ctx.GetContext(managedExecutionContextKey).(*managedExecutionState).cacheMode)
+	})
+
+	t.Run("openai_gpt_4o_strips_cache_control_breakpoint_and_options", func(t *testing.T) {
+		fixture := managedConfigFixture()
+		release := fixture["_modelfusion_execution"].(managedRelease)
+		release.Descriptor.UpstreamModel = "gpt-4o"
+		release.Descriptor.Transport.Host = "api.openai.com"
+		release.Descriptor.Transport.SNI = "api.openai.com"
+		descRaw, err := json.Marshal(release.Descriptor)
+		require.NoError(t, err)
+		release.Descriptor.DescriptorDigest, err = managedDescriptorDigest(descRaw)
+		require.NoError(t, err)
+		fixture["_modelfusion_execution"] = release
+		settings := fixture["managed_execution"].(managedSettings)
+		settings.Authority = "api.openai.com"
+		fixture["managed_execution"] = settings
+
+		h := newManagedHost(t, fixture)
+		origBody, _ := json.Marshal(map[string]any{
+			"model":                "public-model",
+			"prompt_cache_options": map[string]any{"ttl": "12h"},
+			"messages": []map[string]any{
+				{
+					"role": "system",
+					"content": []map[string]any{
+						{
+							"type":                    "text",
+							"text":                    doc,
+							"cache_control":           map[string]string{"type": "ephemeral"},
+							"prompt_cache_breakpoint": map[string]string{"mode": "explicit", "ttl": "30m"},
+						},
+					},
+				},
+				{"role": "user", "content": "Q1"},
+			},
+		})
+		mappedBody, _ := json.Marshal(map[string]any{
+			"model":                "gpt-4o",
+			"prompt_cache_options": map[string]any{"ttl": "12h"},
+			"messages": []map[string]any{
+				{
+					"role": "system",
+					"content": []map[string]any{
+						{
+							"type":                    "text",
+							"text":                    doc,
+							"cache_control":           map[string]string{"type": "ephemeral"},
+							"prompt_cache_breakpoint": map[string]string{"mode": "explicit", "ttl": "30m"},
+						},
+					},
+				},
+				{"role": "user", "content": "Q1"},
+			},
+		})
+		h.start(t, origBody, mappedBody)
+		callouts := h.host.GetCalloutAttributesFromContext(h.id)
+		require.Len(t, callouts, 1)
+		sent := callouts[0].Body
+		require.False(t, gjson.GetBytes(sent, "prompt_cache_options").Exists())
+		require.False(t, gjson.GetBytes(sent, "messages.0.content.0.cache_control").Exists())
+		require.False(t, gjson.GetBytes(sent, "messages.0.content.0.prompt_cache_breakpoint").Exists())
+		require.Equal(t, doc, gjson.GetBytes(sent, "messages.0.content.0.text").String())
+		require.Equal(t, managedCacheImplicit, h.ctx.GetContext(managedExecutionContextKey).(*managedExecutionState).cacheMode)
+	})
+
+	t.Run("bailian_responses_strips_client_cache_control_and_meters_implicit", func(t *testing.T) {
+		h := newManagedHost(t, bailianBeijingResponsesFixture(t, "qwen-plus"))
+		origBody, _ := json.Marshal(map[string]any{
+			"model": "public-model",
+			"input": []map[string]any{
+				{
+					"role": "system",
+					"content": []map[string]any{
+						{"type": "input_text", "text": doc, "cache_control": map[string]string{"type": "ephemeral"}},
+					},
+				},
+				{"role": "user", "content": "Q1"},
+			},
+		})
+		mappedBody, _ := json.Marshal(map[string]any{
+			"model": "qwen-plus",
+			"input": []map[string]any{
+				{
+					"role": "system",
+					"content": []map[string]any{
+						{"type": "input_text", "text": doc, "cache_control": map[string]string{"type": "ephemeral"}},
+					},
+				},
+				{"role": "user", "content": "Q1"},
+			},
+		})
+		basis, err := bodybasis.Capture(origBody)
+		require.NoError(t, err)
+		headers := [][2]string{
+			{":method", "POST"},
+			{":path", "/v1/responses"},
+			{":authority", "gateway.example"},
+			{"content-type", "application/json"},
+			{managedCallHeader, "50000000-0000-0000-0000-000000000019"},
+			{managedAdmissionReleaseHeader, "release-1"},
+			{managedAdmissionOccurredHeader, "2026-10-27T10:00:00Z"},
+		}
+		headers = append(headers, balanceidentity.Snapshot{
+			AccountID:            "10000000-0000-0000-0000-000000000001",
+			APIKeyID:             "20000000-0000-0000-0000-000000000001",
+			CredentialGeneration: "1",
+			TenantID:             "30000000-0000-0000-0000-000000000001",
+			PrincipalID:          "40000000-0000-0000-0000-000000000001",
+		}.Headers()...)
+		headers = append(headers, basis.Headers()...)
+		require.Equal(t, types.HeaderStopIteration, h.host.CallOnRequestHeaders(h.id, headers, false))
+		require.Equal(t, types.ActionPause, h.host.CallOnRequestBody(h.id, mappedBody, true))
+
+		callouts := h.host.GetCalloutAttributesFromContext(h.id)
+		require.Len(t, callouts, 1)
+		require.False(t, gjson.GetBytes(callouts[0].Body, "input.0.content.0.cache_control").Exists())
+		require.Equal(t, doc, gjson.GetBytes(callouts[0].Body, "input.0.content.0.text").String())
+		require.Equal(t, managedCacheImplicit, h.ctx.GetContext(managedExecutionContextKey).(*managedExecutionState).cacheMode)
+	})
+
+	t.Run("gemini_2_5_flash_image_strips_cachedContent_on_independent_path", func(t *testing.T) {
+		h := newManagedHost(t, geminiManagedFixture(t, "gemini-2.5-flash-image", "acct-img"))
+		managed := h.cfg.ManagedExecution.(*managedExecutionConfig)
+		state := &managedExecutionState{
+			config: managed,
+		}
+		geminiReq := managedProtocolRequest{
+			Body: []byte(`{"cachedContent":"cachedContents/legacy","cached_content":"cachedContents/legacy2","contents":[{"role":"user","parts":[{"text":"draw a tree"}]}]}`),
+		}
+		orig := bytes.Clone(geminiReq.Body)
+
+		applyManagedInRequestPromptCache(state.config, &geminiReq)
+		require.False(t, gjson.GetBytes(geminiReq.Body, "cachedContent").Exists())
+		require.False(t, gjson.GetBytes(geminiReq.Body, "cached_content").Exists())
+		require.Equal(t, "draw a tree", gjson.GetBytes(geminiReq.Body, "contents.0.parts.0.text").String())
+
+		// Also verify prepareManagedIndependentPromptCache strips if invoked directly on unsupported target.
+		directReq := managedProtocolRequest{Body: bytes.Clone(orig)}
+		outReq, async := prepareManagedIndependentPromptCache(h.ctx, state, bodybasis.Snapshot{}, directReq)
+		require.False(t, async)
+		require.False(t, gjson.GetBytes(outReq.Body, "cachedContent").Exists())
+		require.False(t, gjson.GetBytes(outReq.Body, "cached_content").Exists())
+		require.Equal(t, "draw a tree", gjson.GetBytes(outReq.Body, "contents.0.parts.0.text").String())
+	})
+
+	t.Run("failover_unsupported_attempt1_strips_supported_attempt2_preserves_original_client_cache_control", func(t *testing.T) {
+		clientBody, _ := json.Marshal(map[string]any{
+			"model": "qwen-max",
+			"messages": []map[string]any{
+				{
+					"role": "system",
+					"content": []map[string]any{
+						{"type": "text", "text": doc, "cache_control": map[string]string{"type": "ephemeral"}},
+					},
+				},
+				{"role": "user", "content": "Q1"},
+			},
+		})
+		origSnapshot := bytes.Clone(clientBody)
+
+		t.Run("attempt1_unsupported_qwen_max_strips_without_mutating_client_body", func(t *testing.T) {
+			h1 := newManagedHost(t, bailianBeijingChatFixture(t, "qwen-max"))
+			attempt1 := managedProtocolRequest{Body: clientBody}
+			applyManagedInRequestPromptCache(h1.cfg.ManagedExecution.(*managedExecutionConfig), &attempt1)
+			require.False(t, gjson.GetBytes(attempt1.Body, "messages.0.content.0.cache_control").Exists())
+			// Original client buffer must remain completely untouched for failover!
+			require.Equal(t, origSnapshot, clientBody)
+		})
+
+		t.Run("attempt2_supported_qwen_plus_preserves_original_client_cache_control", func(t *testing.T) {
+			h2 := newManagedHost(t, bailianBeijingChatFixture(t, "qwen-plus"))
+			attempt2 := managedProtocolRequest{Body: clientBody}
+			applyManagedInRequestPromptCache(h2.cfg.ManagedExecution.(*managedExecutionConfig), &attempt2)
+			require.Equal(t, "ephemeral", gjson.GetBytes(attempt2.Body, "messages.0.content.0.cache_control.type").String())
+			require.Equal(t, doc, gjson.GetBytes(attempt2.Body, "messages.0.content.0.text").String())
+		})
+	})
+
+	t.Run("raw_passthrough_with_client_cache_control_on_unsupported_model_remains_byte_identical", func(t *testing.T) {
+		cfg := []byte(`{
+			"protocol_mode":"passthrough",
+			"provider":{
+				"type":"qwen",
+				"apiTokens":["controlled-upstream-key"],
+				"qwenDomain":"dashscope.aliyuncs.com",
+				"qwenEnableCompatible":true
+			}
+		}`)
+		vm := wrapper.NewCommonVmCtx("ai-proxy",
+			wrapper.ParseConfig(func(value gjson.Result, pluginConfig *config.PluginConfig) error {
+				pluginConfig.FromJson(value)
+				if err := pluginConfig.Validate(); err != nil {
+					return err
+				}
+				return pluginConfig.Complete()
+			}),
+			wrapper.ProcessRequestHeaders(onHttpRequestHeader),
+			wrapper.ProcessRequestBody(onHttpRequestBody),
+		)
+		host, reset := proxytest.NewHostEmulator(proxytest.NewEmulatorOption().WithVMContext(vm).WithPluginConfiguration(cfg))
+		t.Cleanup(reset)
+		host.RegisterForeignFunction("declare_property", func([]byte) []byte { return []byte{0} })
+		host.RegisterForeignFunction("get_log_level", func([]byte) []byte { return []byte{0, 0, 0, 0} })
+		require.Equal(t, types.OnVMStartStatusOK, host.StartVM())
+		require.Equal(t, types.OnPluginStartStatusOK, host.StartPlugin())
+
+		id := host.InitializeHttpContext()
+		host.CallOnRequestHeaders(id, [][2]string{
+			{":authority", "gateway.example"},
+			{":path", "/compatible-mode/v1/chat/completions"},
+			{":method", "POST"},
+			{"content-type", "application/json"},
+		}, false)
+		rawBody := []byte(`{"model":"qwen-max","messages":[{"role":"system","content":[{"type":"text","text":"doc","cache_control":{"type":"ephemeral"}}]},{"role":"user","content":"Q1"}]}`)
+		require.Equal(t, types.ActionContinue, host.CallOnRequestBody(id, rawBody, true))
+		require.True(t, bytes.Equal(rawBody, host.GetCurrentRequestBody(id)), "raw passthrough must never strip client cache_control")
+	})
 }

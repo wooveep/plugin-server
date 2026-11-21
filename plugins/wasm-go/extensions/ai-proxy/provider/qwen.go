@@ -171,6 +171,8 @@ func (m *qwenProvider) TransformRequestBodyHeaders(ctx wrapper.HttpContext, apiN
 				wireFormat = WireChatCompletions
 			case ApiNameAnthropicMessages:
 				wireFormat = WireAnthropicMessages
+			case ApiNameResponses:
+				wireFormat = WireOpenAIResponses
 			}
 			if wireFormat.Valid() {
 				modifiedBody = m.applyUnmanagedPromptCache(modifiedBody, mappedModel, wireFormat)
@@ -212,6 +214,12 @@ func (m *qwenProvider) applyUnmanagedPromptCache(body []byte, model string, wire
 		Model:      model,
 		WireFormat: wireFormat,
 	})
+	if !cap.Supported {
+		if stripped, changed, err := StripExplicitPromptCacheFields(wireFormat, body); err == nil && changed {
+			return stripped
+		}
+		return body
+	}
 	if updated, applied, err := ApplyInRequestExplicitPromptCache(body, cap); err == nil && applied {
 		return updated
 	}

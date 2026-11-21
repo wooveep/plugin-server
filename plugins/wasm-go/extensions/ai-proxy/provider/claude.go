@@ -414,7 +414,11 @@ func (c *claudeProvider) TransformRequestBody(ctx wrapper.HttpContext, apiName A
 				Model:      model,
 				WireFormat: WireAnthropicMessages,
 			})
-			if updated, applied, cacheErr := ApplyInRequestExplicitPromptCache(transformed, cap); cacheErr == nil && applied {
+			if !cap.Supported {
+				if stripped, changed, stripErr := StripExplicitPromptCacheFields(WireAnthropicMessages, transformed); stripErr == nil && changed {
+					transformed = stripped
+				}
+			} else if updated, applied, cacheErr := ApplyInRequestExplicitPromptCache(transformed, cap); cacheErr == nil && applied {
 				transformed = updated
 			}
 		}
@@ -436,7 +440,11 @@ func (c *claudeProvider) TransformRequestBody(ctx wrapper.HttpContext, apiName A
 			Model:      claudeRequest.Model,
 			WireFormat: WireAnthropicMessages,
 		})
-		if updated, applied, cacheErr := ApplyInRequestExplicitPromptCache(encoded, cap); cacheErr == nil && applied {
+		if !cap.Supported {
+			if stripped, changed, stripErr := StripExplicitPromptCacheFields(WireAnthropicMessages, encoded); stripErr == nil && changed {
+				encoded = stripped
+			}
+		} else if updated, applied, cacheErr := ApplyInRequestExplicitPromptCache(encoded, cap); cacheErr == nil && applied {
 			encoded = updated
 		}
 	}

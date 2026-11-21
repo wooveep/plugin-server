@@ -1328,3 +1328,350 @@ func TestPromptCache_GeminiStablePrefixBoundaryWithQuestionAndImage(t *testing.T
 		require.Equal(t, "image/png", gjson.GetBytes(split.SuffixContents[0], "parts.1.inlineData.mimeType").String())
 	})
 }
+
+func TestStripExplicitPromptCacheFields(t *testing.T) {
+	t.Run("chat_completions_strips_cache_control_and_openai_breakpoints_without_mutating_input", func(t *testing.T) {
+		body, err := json.Marshal(map[string]any{
+			"model":                "gpt-4o",
+			"prompt_cache_options": map[string]any{"ttl": "12h"},
+			"tools": []map[string]any{
+				{
+					"type":          "function",
+					"cache_control": map[string]string{"type": "ephemeral"},
+					"function": map[string]any{
+						"name": "lookup",
+						"parameters": map[string]any{
+							"type": "object",
+							"properties": map[string]any{
+								"cache_control": map[string]any{"type": "string"},
+							},
+						},
+					},
+				},
+			},
+			"messages": []map[string]any{
+				{
+					"role":                    "system",
+					"cache_control":           map[string]string{"type": "ephemeral"},
+					"prompt_cache_breakpoint": map[string]string{"mode": "explicit"},
+					"content": []map[string]any{
+						{
+							"type":                    "text",
+							"text":                    "stable instructions",
+							"cache_control":           map[string]string{"type": "ephemeral"},
+							"prompt_cache_breakpoint": map[string]string{"mode": "explicit", "ttl": "30m"},
+						},
+					},
+				},
+				{"role": "user", "content": "mention cache_control literally"},
+			},
+		})
+		require.NoError(t, err)
+		orig := bytes.Clone(body)
+
+		out, stripped, err := StripExplicitPromptCacheFields(WireChatCompletions, body)
+		require.NoError(t, err)
+		require.True(t, stripped)
+		require.Equal(t, orig, body, "input byte slice must never be mutated")
+		require.False(t, gjson.GetBytes(out, "prompt_cache_options").Exists())
+		require.False(t, gjson.GetBytes(out, "tools.0.cache_control").Exists())
+		require.False(t, gjson.GetBytes(out, "messages.0.cache_control").Exists())
+		require.False(t, gjson.GetBytes(out, "messages.0.prompt_cache_breakpoint").Exists())
+		require.False(t, gjson.GetBytes(out, "messages.0.content.0.cache_control").Exists())
+		require.False(t, gjson.GetBytes(out, "messages.0.content.0.prompt_cache_breakpoint").Exists())
+		// Text and tool schema properties are preserved verbatim.
+		require.Equal(t, "stable instructions", gjson.GetBytes(out, "messages.0.content.0.text").String())
+		require.Equal(t, "mention cache_control literally", gjson.GetBytes(out, "messages.1.content").String())
+		require.Equal(t, "string", gjson.GetBytes(out, "tools.0.function.parameters.properties.cache_control.type").String())
+		require.False(t, HasExplicitPromptCacheMarker(out, WireChatCompletions))
+	})
+
+	t.Run("openai_responses_strips_input_markers_and_options", func(t *testing.T) {
+		body, err := json.Marshal(map[string]any{
+			"model":                "qwen-plus",
+			"cache_control":        map[string]string{"type": "ephemeral"},
+			"prompt_cache_options": map[string]any{"ttl": "30m"},
+			"input": []map[string]any{
+				{
+					"role":          "developer",
+					"cache_control": map[string]string{"type": "ephemeral"},
+					"content": []map[string]any{
+						{
+							"type":                    "input_text",
+							"text":                    "system doc",
+							"cache_control":           map[string]string{"type": "ephemeral"},
+							"prompt_cache_breakpoint": map[string]string{"mode": "explicit"},
+						},
+					},
+				},
+				{"role": "user", "content": "Q1"},
+			},
+		})
+		require.NoError(t, err)
+
+		out, stripped, err := StripExplicitPromptCacheFields(WireOpenAIResponses, body)
+		require.NoError(t, err)
+		require.True(t, stripped)
+		require.False(t, gjson.GetBytes(out, "cache_control").Exists())
+		require.False(t, gjson.GetBytes(out, "prompt_cache_options").Exists())
+		require.False(t, gjson.GetBytes(out, "input.0.cache_control").Exists())
+		require.False(t, gjson.GetBytes(out, "input.0.content.0.cache_control").Exists())
+		require.False(t, gjson.GetBytes(out, "input.0.content.0.prompt_cache_breakpoint").Exists())
+		require.Equal(t, "system doc", gjson.GetBytes(out, "input.0.content.0.text").String())
+		require.Equal(t, "Q1", gjson.GetBytes(out, "input.1.content").String())
+		require.False(t, HasExplicitPromptCacheMarker(out, WireOpenAIResponses))
+	})
+
+	t.Run("anthropic_messages_strips_system_tools_messages_and_nested_tool_result", func(t *testing.T) {
+		body, err := json.Marshal(map[string]any{
+			"model":         "claude-unsupported",
+			"cache_control": map[string]string{"type": "ephemeral"},
+			"system": []map[string]any{
+				{"type": "text", "text": "sys", "cache_control": map[string]string{"type": "ephemeral"}},
+			},
+			"tools": []map[string]any{
+				{"name": "t1", "cache_control": map[string]string{"type": "ephemeral"}},
+			},
+			"messages": []map[string]any{
+				{
+					"role": "user",
+					"content": []map[string]any{
+						{
+							"type":        "tool_result",
+							"tool_use_id": "tu_1",
+							"content": []map[string]any{
+								{"type": "text", "text": "result text", "cache_control": map[string]string{"type": "ephemeral"}},
+							},
+						},
+					},
+				},
+			},
+		})
+		require.NoError(t, err)
+
+		out, stripped, err := StripExplicitPromptCacheFields(WireAnthropicMessages, body)
+		require.NoError(t, err)
+		require.True(t, stripped)
+		require.False(t, gjson.GetBytes(out, "cache_control").Exists())
+		require.False(t, gjson.GetBytes(out, "system.0.cache_control").Exists())
+		require.False(t, gjson.GetBytes(out, "tools.0.cache_control").Exists())
+		require.False(t, gjson.GetBytes(out, "messages.0.content.0.content.0.cache_control").Exists())
+		require.Equal(t, "sys", gjson.GetBytes(out, "system.0.text").String())
+		require.Equal(t, "result text", gjson.GetBytes(out, "messages.0.content.0.content.0.text").String())
+		require.False(t, HasExplicitPromptCacheMarker(out, WireAnthropicMessages))
+	})
+
+	t.Run("dashscope_strips_input_messages_and_parameters_tools", func(t *testing.T) {
+		body, err := json.Marshal(map[string]any{
+			"model": "qwen-max",
+			"input": map[string]any{
+				"messages": []map[string]any{
+					{
+						"role":          "system",
+						"cache_control": map[string]string{"type": "ephemeral"},
+						"content": []map[string]any{
+							{"text": "dashscope doc", "cache_control": map[string]string{"type": "ephemeral"}},
+						},
+					},
+				},
+			},
+			"parameters": map[string]any{
+				"tools": []map[string]any{
+					{"type": "function", "cache_control": map[string]string{"type": "ephemeral"}},
+				},
+			},
+		})
+		require.NoError(t, err)
+
+		out, stripped, err := StripExplicitPromptCacheFields(WireDashScopeText, body)
+		require.NoError(t, err)
+		require.True(t, stripped)
+		require.False(t, gjson.GetBytes(out, "input.messages.0.cache_control").Exists())
+		require.False(t, gjson.GetBytes(out, "input.messages.0.content.0.cache_control").Exists())
+		require.False(t, gjson.GetBytes(out, "parameters.tools.0.cache_control").Exists())
+		require.Equal(t, "dashscope doc", gjson.GetBytes(out, "input.messages.0.content.0.text").String())
+	})
+
+	t.Run("gemini_strips_cachedContent_and_cached_content", func(t *testing.T) {
+		body := []byte(`{"cachedContent":"cachedContents/abc","cached_content":"cachedContents/def","contents":[{"role":"user","parts":[{"text":"draw a cat"}]}]}`)
+		orig := bytes.Clone(body)
+
+		out, stripped, err := StripExplicitPromptCacheFields(WireGeminiGenerateContent, body)
+		require.NoError(t, err)
+		require.True(t, stripped)
+		require.Equal(t, orig, body)
+		require.False(t, gjson.GetBytes(out, "cachedContent").Exists())
+		require.False(t, gjson.GetBytes(out, "cached_content").Exists())
+		require.Equal(t, "draw a cat", gjson.GetBytes(out, "contents.0.parts.0.text").String())
+	})
+
+	t.Run("noop_when_no_cache_fields_present", func(t *testing.T) {
+		body := []byte(`{"model":"gpt-4o","messages":[{"role":"user","content":"hello"}]}`)
+		out, stripped, err := StripExplicitPromptCacheFields(WireChatCompletions, body)
+		require.NoError(t, err)
+		require.False(t, stripped)
+		require.Equal(t, body, out)
+	})
+}
+
+func TestPromptCache_UnmanagedProvidersStripUnsupportedAndPreserveSupported(t *testing.T) {
+	t.Run("qwen_compatible_strips_on_qwen_max_and_responses_preserves_on_qwen_plus", func(t *testing.T) {
+		var cfg ProviderConfig
+		cfg.FromJson(gjson.Parse(`{
+			"type":"qwen",
+			"apiTokens":["test-token"],
+			"qwenDomain":"dashscope.aliyuncs.com",
+			"qwenEnableCompatible":true
+		}`))
+		p, err := (&qwenProviderInitializer{}).CreateProvider(cfg)
+		require.NoError(t, err)
+		qwen := p.(*qwenProvider)
+
+		// Unsupported qwen-max: strip cache_control.
+		maxReq := []byte(`{"model":"qwen-max","messages":[{"role":"system","content":[{"type":"text","text":"doc","cache_control":{"type":"ephemeral"}}]},{"role":"user","content":"hi"}]}`)
+		outMax, err := qwen.TransformRequestBodyHeaders(newMockMultipartHttpContext(), ApiNameChatCompletion, maxReq, http.Header{})
+		require.NoError(t, err)
+		require.False(t, gjson.GetBytes(outMax, "messages.0.content.0.cache_control").Exists())
+		require.Equal(t, "doc", gjson.GetBytes(outMax, "messages.0.content.0.text").String())
+
+		// Unsupported Bailian Responses: strip cache_control.
+		respReq := []byte(`{"model":"qwen-plus","input":[{"role":"developer","content":[{"type":"input_text","text":"doc","cache_control":{"type":"ephemeral"}}]},{"role":"user","content":"hi"}]}`)
+		outResp, err := qwen.TransformRequestBodyHeaders(newMockMultipartHttpContext(), ApiNameResponses, respReq, http.Header{})
+		require.NoError(t, err)
+		require.False(t, gjson.GetBytes(outResp, "input.0.content.0.cache_control").Exists())
+		require.Equal(t, "doc", gjson.GetBytes(outResp, "input.0.content.0.text").String())
+
+		// Supported qwen-plus: preserve client cache_control verbatim.
+		plusReq := []byte(`{"model":"qwen-plus","messages":[{"role":"system","content":[{"type":"text","text":"doc","cache_control":{"type":"ephemeral"}}]},{"role":"user","content":"hi"}]}`)
+		outPlus, err := qwen.TransformRequestBodyHeaders(newMockMultipartHttpContext(), ApiNameChatCompletion, plusReq, http.Header{})
+		require.NoError(t, err)
+		require.Equal(t, "ephemeral", gjson.GetBytes(outPlus, "messages.0.content.0.cache_control.type").String())
+	})
+
+	runProviderRequest := func(t *testing.T, p Provider, apiName ApiName, path string, body []byte) []byte {
+		t.Helper()
+		hdrHandler := p.(RequestHeadersHandler)
+		bodyHandler := p.(RequestBodyHandler)
+		vm := wrapper.NewCommonVmCtx("ai-proxy-strip-provider-test",
+			wrapper.ProcessRequestHeaders(func(ctx wrapper.HttpContext, _ struct{}) types.Action {
+				_ = hdrHandler.OnRequestHeaders(ctx, apiName)
+				return types.HeaderStopIteration
+			}),
+			wrapper.ProcessRequestBody(func(ctx wrapper.HttpContext, _ struct{}, reqBody []byte) types.Action {
+				action, reqErr := bodyHandler.OnRequestBody(ctx, apiName, reqBody)
+				require.NoError(t, reqErr)
+				return action
+			}),
+		)
+		host, reset := proxytest.NewHostEmulator(proxytest.NewEmulatorOption().WithVMContext(vm))
+		defer reset()
+		host.RegisterForeignFunction("declare_property", func([]byte) []byte { return []byte{0} })
+		host.RegisterForeignFunction("get_log_level", func([]byte) []byte { return []byte{0, 0, 0, 0} })
+		require.Equal(t, types.OnVMStartStatusOK, host.StartVM())
+		require.Equal(t, types.OnPluginStartStatusOK, host.StartPlugin())
+
+		id := host.InitializeHttpContext()
+		headers := [][2]string{
+			{":method", "POST"},
+			{":path", path},
+			{":authority", "gateway.example"},
+			{"content-type", "application/json"},
+		}
+		require.Equal(t, types.HeaderStopIteration, host.CallOnRequestHeaders(id, headers, false))
+		require.Equal(t, types.ActionContinue, host.CallOnRequestBody(id, body, true))
+		return host.GetCurrentRequestBody(id)
+	}
+
+	t.Run("openai_strips_on_gpt_4o_chat_and_responses", func(t *testing.T) {
+		var cfg ProviderConfig
+		cfg.FromJson(gjson.Parse(`{"type":"openai","apiTokens":["sk-test"]}`))
+		p, err := (&openaiProviderInitializer{}).CreateProvider(cfg)
+		require.NoError(t, err)
+
+		chatReq := []byte(`{"model":"gpt-4o","prompt_cache_options":{"ttl":"30m"},"messages":[{"role":"system","content":[{"type":"text","text":"doc","cache_control":{"type":"ephemeral"},"prompt_cache_breakpoint":{"mode":"explicit"}}]},{"role":"user","content":"hi"}]}`)
+		outChat := runProviderRequest(t, p, ApiNameChatCompletion, "/v1/chat/completions", chatReq)
+		require.False(t, gjson.GetBytes(outChat, "prompt_cache_options").Exists())
+		require.False(t, gjson.GetBytes(outChat, "messages.0.content.0.cache_control").Exists())
+		require.False(t, gjson.GetBytes(outChat, "messages.0.content.0.prompt_cache_breakpoint").Exists())
+		require.Equal(t, "doc", gjson.GetBytes(outChat, "messages.0.content.0.text").String())
+
+		respReq := []byte(`{"model":"gpt-4o","prompt_cache_options":{"ttl":"12h"},"input":[{"role":"developer","content":[{"type":"input_text","text":"doc","prompt_cache_breakpoint":{"mode":"explicit"}}]},{"role":"user","content":"hi"}]}`)
+		outResp := runProviderRequest(t, p, ApiNameResponses, "/v1/responses", respReq)
+		require.False(t, gjson.GetBytes(outResp, "prompt_cache_options").Exists())
+		require.False(t, gjson.GetBytes(outResp, "input.0.content.0.prompt_cache_breakpoint").Exists())
+		require.Equal(t, "doc", gjson.GetBytes(outResp, "input.0.content.0.text").String())
+	})
+
+	t.Run("claude_strips_on_unsupported_model_preserves_on_supported", func(t *testing.T) {
+		var cfg ProviderConfig
+		cfg.FromJson(gjson.Parse(`{"type":"claude","apiTokens":["sk-ant-test"]}`))
+		p, err := (&claudeProviderInitializer{}).CreateProvider(cfg)
+		require.NoError(t, err)
+
+		unsupportedReq := []byte(`{"model":"claude-2.1","max_tokens":64,"system":[{"type":"text","text":"sys","cache_control":{"type":"ephemeral"}}],"messages":[{"role":"user","content":"hi"}]}`)
+		outUnsupported := runProviderRequest(t, p, ApiNameAnthropicMessages, "/v1/messages", unsupportedReq)
+		require.False(t, gjson.GetBytes(outUnsupported, "system.0.cache_control").Exists())
+		require.Equal(t, "sys", gjson.GetBytes(outUnsupported, "system.0.text").String())
+
+		supportedReq := []byte(`{"model":"claude-sonnet-4-5-20250929","max_tokens":64,"system":[{"type":"text","text":"sys","cache_control":{"type":"ephemeral","ttl":"1h"}}],"messages":[{"role":"user","content":"hi"}]}`)
+		outSupported := runProviderRequest(t, p, ApiNameAnthropicMessages, "/v1/messages", supportedReq)
+		require.Equal(t, "1h", gjson.GetBytes(outSupported, "system.0.cache_control.ttl").String())
+	})
+
+	t.Run("gemini_strips_cachedContent_on_gemini_2_5_flash_image", func(t *testing.T) {
+		vm := wrapper.NewCommonVmCtx("ai-proxy-gemini-strip-test",
+			wrapper.ProcessRequestHeaders(func(ctx wrapper.HttpContext, _ struct{}) types.Action {
+				return types.HeaderStopIteration
+			}),
+			wrapper.ProcessRequestBody(func(ctx wrapper.HttpContext, _ struct{}, body []byte) types.Action {
+				var cfg ProviderConfig
+				cfg.FromJson(gjson.Parse(`{"type":"gemini","apiTokens":["gem-key"]}`))
+				p, err := (&geminiProviderInitializer{}).CreateProvider(cfg)
+				require.NoError(t, err)
+				g := p.(*geminiProvider)
+				ctx.SetContext(ctxKeyFinalRequestModel, "gemini-2.5-flash-image")
+				action, err := g.applyUnmanagedGeminiPromptCache(ctx, body, false)
+				require.NoError(t, err)
+				return action
+			}),
+		)
+		host, reset := proxytest.NewHostEmulator(proxytest.NewEmulatorOption().WithVMContext(vm))
+		defer reset()
+		host.RegisterForeignFunction("declare_property", func([]byte) []byte { return []byte{0} })
+		host.RegisterForeignFunction("get_log_level", func([]byte) []byte { return []byte{0, 0, 0, 0} })
+		require.Equal(t, types.OnVMStartStatusOK, host.StartVM())
+		require.Equal(t, types.OnPluginStartStatusOK, host.StartPlugin())
+
+		id := host.InitializeHttpContext()
+		require.Equal(t, types.HeaderStopIteration, host.CallOnRequestHeaders(id, [][2]string{
+			{":method", "POST"},
+			{":path", "/v1beta/models/gemini-2.5-flash-image:generateContent"},
+			{":authority", "gateway.example"},
+			{"content-type", "application/json"},
+		}, false))
+		raw := []byte(`{"cachedContent":"cachedContents/old","contents":[{"role":"user","parts":[{"text":"generate image"}]}]}`)
+		require.Equal(t, types.ActionContinue, host.CallOnRequestBody(id, raw, true))
+		replaced := host.GetCurrentRequestBody(id)
+		require.False(t, gjson.GetBytes(replaced, "cachedContent").Exists())
+		require.Equal(t, "generate image", gjson.GetBytes(replaced, "contents.0.parts.0.text").String())
+	})
+
+	t.Run("original_passthrough_never_strips_explicit_cache_fields", func(t *testing.T) {
+		var cfg ProviderConfig
+		cfg.FromJson(gjson.Parse(`{
+			"type":"qwen",
+			"protocol":"original",
+			"apiTokens":["test-token"],
+			"qwenDomain":"dashscope.aliyuncs.com",
+			"qwenEnableCompatible":true
+		}`))
+		p, err := (&qwenProviderInitializer{}).CreateProvider(cfg)
+		require.NoError(t, err)
+		qwen := p.(*qwenProvider)
+
+		raw := []byte(`{"model":"qwen-max","messages":[{"role":"system","content":[{"type":"text","text":"doc","cache_control":{"type":"ephemeral"}}]},{"role":"user","content":"hi"}]}`)
+		out, err := qwen.TransformRequestBodyHeaders(newMockMultipartHttpContext(), ApiNameChatCompletion, raw, http.Header{})
+		require.NoError(t, err)
+		require.Equal(t, "ephemeral", gjson.GetBytes(out, "messages.0.content.0.cache_control.type").String())
+	})
+}
