@@ -915,6 +915,13 @@ func prepareManagedSelectedRequest(ctx wrapper.HttpContext, state *managedExecut
 				}
 			}
 		}
+		if limit := managed.settings.MaxOutputTokens; limit != nil && managed.profile.InputProtocol == managedProtocolChat && managed.profile.UpstreamProtocol == managedProtocolChat {
+			request.Body, err = clampManagedChatOutputBudget(request.Body, *limit)
+			if err != nil {
+				rejectManagedPreparation(ctx, state, 400, "unsupported_or_invalid_protocol_request")
+				return managedProtocolRequest{}, false
+			}
+		}
 	}
 	if len(request.Body) == 0 || uint64(len(request.Body)) > uint64(defaultMaxBodyBytes) {
 		rejectManagedPreparation(ctx, state, 413, "mapped_request_body_out_of_bounds")

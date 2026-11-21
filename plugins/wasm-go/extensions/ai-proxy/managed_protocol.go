@@ -12,6 +12,7 @@ import (
 	"github.com/higress-group/wasm-go/pkg/ai/canonical"
 	"github.com/higress-group/wasm-go/pkg/ai/executionfacts"
 	"github.com/higress-group/wasm-go/pkg/wrapper"
+	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 )
 
@@ -133,6 +134,22 @@ func managedUsesCanonicalIR(c *managedExecutionConfig) bool {
 	}
 	target := resolveManagedCanonicalTarget(c, false)
 	return clientWire != target.WireFormat
+}
+
+func clampManagedChatOutputBudget(body []byte, limit int32) ([]byte, error) {
+	for _, field := range []string{"max_tokens", "max_completion_tokens"} {
+		requested := gjson.GetBytes(body, field)
+		// Compare integer budgets against the configured i32 limit before rewriting the wire field.
+		if requested.Type != gjson.Number || strings.ContainsAny(requested.Raw, ".eE") || requested.Num <= float64(limit) {
+			continue
+		}
+		var err error
+		body, err = sjson.SetBytes(body, field, limit)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return body, nil
 }
 
 // PrepareRequest accepts the mapper's output, not the original public body.
