@@ -80,5 +80,8 @@ func authenticatedIdentity(ctx wrapper.HttpContext, identity credentialIdentity,
 			return deniedUnauthorizedConsumer(ctx, config)
 		}
 	}
+	if err := publishSSEOutputRateLimit(identity.SSEOutputTokensPerSecond); err != nil {
+		return deniedUnauthorizedConsumer(ctx, config)
+	}
 	return authenticated(identity.Name)
 }

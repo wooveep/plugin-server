@@ -13,6 +13,7 @@ import (
 	"github.com/alibaba/higress/plugins/wasm-go/extensions/ai-proxy/provider"
 	"github.com/alibaba/higress/plugins/wasm-go/extensions/ai-proxy/util"
 
+	"github.com/higress-group/wasm-go/pkg/ai/ssepacer"
 	"github.com/higress-group/wasm-go/pkg/log"
 	"github.com/higress-group/wasm-go/pkg/wrapper"
 
@@ -34,7 +35,33 @@ const (
 	ctxOriginalAuth                = "original_auth"
 	ctxUpstreamErrorResponseStatus = "upstream_error_response_status"
 	ctxSkipAIProxyLifecycle        = "skip_ai_proxy_lifecycle"
+	ctxSSEOutputTokensPerSec       = "sse_output_tokens_per_sec"
+	ctxSSEPacerState               = "sse_pacer_state"
+	ctxDashScopeSSEHeader          = "dashscope_sse_header"
+	ctxDashScopeIncremental        = "dashscope_incremental_output"
 )
+
+var (
+	aiProxySSEPacer               = ssepacer.NewGatewayPacer()
+	aiProxySSEPacerTickRegistered bool
+)
+
+func prePluginStartOrReload(ctx wrapper.PluginContext) error {
+	aiProxySSEPacerTickRegistered = false
+	managedRouterReentryTickRegistered = false
+	return initializeManagedHealthRuntime(ctx)
+}
+
+func ensureAIProxySSEPacerTickRegistered() {
+	if !aiProxySSEPacerTickRegistered {
+		aiProxySSEPacerTickRegistered = true
+		wrapper.RegisterTickFunc(100, tickAIProxySSEPacer)
+	}
+}
+
+func tickAIProxySSEPacer() {
+	aiProxySSEPacer.Tick()
+}
 
 type pair[K, V any] struct {
 	key   K
@@ -104,16 +131,16 @@ var (
 func main() {}
 
 func init() {
-	wrapper.SetCtx(
+	ssepacer.SetCtx(
 		pluginName,
-		wrapper.PrePluginStartOrReload[config.PluginConfig](initializeManagedHealthRuntime),
+		wrapper.PrePluginStartOrReload[config.PluginConfig](prePluginStartOrReload),
 		wrapper.ParseOverrideConfig(parseGlobalConfig, parseOverrideRuleConfig),
 		wrapper.ProcessRequestHeaders(onHttpRequestHeader),
 		wrapper.ProcessRequestBody(onHttpRequestBody),
 		wrapper.ProcessResponseHeaders(onHttpResponseHeaders),
 		wrapper.ProcessStreamingResponseBody(onStreamingResponseBody),
 		wrapper.ProcessResponseBody(onHttpResponseBody),
-		wrapper.ProcessStreamDone(onManagedStreamDone),
+		wrapper.ProcessStreamDone(onAIProxyStreamDone),
 		wrapper.WithRebuildMaxMemBytes[config.PluginConfig](200*1024*1024),
 	)
 }
@@ -121,6 +148,7 @@ func init() {
 func parseGlobalConfig(json gjson.Result, pluginConfig *config.PluginConfig) error {
 	log.Debugf("loading global config")
 	managedRouterReentryTickRegistered = false
+	ensureAIProxySSEPacerTickRegistered()
 
 	pluginConfig.FromJson(json)
 	if err := pluginConfig.Validate(); err != nil {
@@ -141,6 +169,7 @@ func parseGlobalConfig(json gjson.Result, pluginConfig *config.PluginConfig) err
 
 func parseOverrideRuleConfig(json gjson.Result, global config.PluginConfig, pluginConfig *config.PluginConfig) error {
 	log.Debugf("loading override rule config")
+	ensureAIProxySSEPacerTickRegistered()
 
 	*pluginConfig = global
 
@@ -222,6 +251,10 @@ func saveContextsToHeaders(ctx wrapper.HttpContext) {
 }
 
 func onHttpRequestHeader(ctx wrapper.HttpContext, pluginConfig config.PluginConfig) types.Action {
+	if limit := ssepacer.ReadLimit(); limit > 0 {
+		ctx.SetContext(ctxSSEOutputTokensPerSec, limit)
+	}
+	captureDashScopeSSEHeader(ctx)
 	if action, handled := onManagedMediaRequestHeaders(ctx); handled {
 		return action
 	}
@@ -397,6 +430,7 @@ func onHttpRequestHeader(ctx wrapper.HttpContext, pluginConfig config.PluginConf
 }
 
 func onHttpRequestBody(ctx wrapper.HttpContext, pluginConfig config.PluginConfig, body []byte) types.Action {
+	captureDashScopeIncrementalMode(ctx, body)
 	if action, handled := onManagedMediaRequestBody(ctx, body); handled {
 		return action
 	}
@@ -449,6 +483,7 @@ func onHttpRequestBody(ctx wrapper.HttpContext, pluginConfig config.PluginConfig
 		if settingErr != nil {
 			log.Errorf("failed to replace request body by custom settings: %v", settingErr)
 		}
+		captureDashScopeIncrementalMode(ctx, newBody)
 		// 仅 /v1/chat/completions 和 /v1/completions 接口支持 stream_options 参数
 		// generic provider 不做能力映射，不添加 stream_options
 		if providerConfig.IsOpenAIProtocol() && !providerConfig.IsGeneric() && (apiName == provider.ApiNameChatCompletion || apiName == provider.ApiNameCompletion) {
@@ -480,7 +515,11 @@ func onHttpResponseHeaders(ctx wrapper.HttpContext, pluginConfig config.PluginCo
 		return action
 	}
 	if s, _ := ctx.GetContext(managedExecutionContextKey).(*managedExecutionState); s != nil && s.router != nil {
-		return observeManagedRouterHeaders(ctx, s)
+		action := observeManagedRouterHeaders(ctx, s)
+		if shouldPaceSSEResponse(ctx) {
+			_ = proxywasm.RemoveHttpResponseHeader("content-length")
+		}
+		return action
 	}
 	if ctx.GetBoolContext(ctxSkipAIProxyLifecycle, false) {
 		return types.ActionContinue
@@ -532,7 +571,12 @@ func onHttpResponseHeaders(ctx wrapper.HttpContext, pluginConfig config.PluginCo
 	// the apiToken is removed only when the number of consecutive request failures exceeds the threshold.
 	providerConfig.ResetApiTokenRequestFailureCount(apiTokenInUse)
 	if isTransparentLifecycle(ctx) {
-		ctx.DontReadResponseBody()
+		markPlainSSEResponseHeaders(ctx)
+		if shouldPaceSSEResponse(ctx) {
+			_ = proxywasm.RemoveHttpResponseHeader("content-length")
+		} else {
+			ctx.DontReadResponseBody()
+		}
 		return types.ActionContinue
 	}
 
@@ -544,6 +588,12 @@ func onHttpResponseHeaders(ctx wrapper.HttpContext, pluginConfig config.PluginCo
 		providerConfig.DefaultTransformResponseHeaders(ctx, headers)
 	}
 	util.ReplaceResponseHeaders(headers)
+	markPlainSSEResponseHeaders(ctx)
+
+	paceSSE := shouldPaceSSEResponse(ctx)
+	if paceSSE {
+		_ = proxywasm.RemoveHttpResponseHeader("content-length")
+	}
 
 	_, needHandleBody := activeProvider.(provider.TransformResponseBodyHandler)
 	var needHandleStreamingBody bool
@@ -557,7 +607,9 @@ func onHttpResponseHeaders(ctx wrapper.HttpContext, pluginConfig config.PluginCo
 	needResponsesConversion := needsResponsesResponseConversion(ctx)
 
 	if !needHandleBody && !needHandleStreamingBody && !needClaudeConversion && !needResponsesConversion {
-		ctx.DontReadResponseBody()
+		if !paceSSE {
+			ctx.DontReadResponseBody()
+		}
 	} else {
 		checkStream(ctx)
 	}
@@ -566,6 +618,22 @@ func onHttpResponseHeaders(ctx wrapper.HttpContext, pluginConfig config.PluginCo
 }
 
 func onStreamingResponseBody(ctx wrapper.HttpContext, pluginConfig config.PluginConfig, chunk []byte, isLastChunk bool) []byte {
+	out := processStreamingResponseBody(ctx, pluginConfig, chunk, isLastChunk)
+	if s, _ := ctx.GetContext(managedExecutionContextKey).(*managedExecutionState); s != nil && s.router != nil && isLastChunk && !s.router.ended {
+		// Managed router paused to persist continuation aliases asynchronously
+		// and will enqueue the terminal tail into the pacer (or inject directly
+		// when unpaced). Clear upstream backpressure so draining ticks will not
+		// resume the paused end-of-stream callback before Redis completes.
+		if state, _ := ctx.GetContext(ctxSSEPacerState).(*ssepacer.GatewayStreamState); state != nil {
+			aiProxySSEPacer.HoldUpstreamEnd(state)
+		}
+		return out
+	}
+	observePlainSSEStreamBeforePace(ctx, out, isLastChunk)
+	return paceAIProxySSEChunk(ctx, out, isLastChunk)
+}
+
+func processStreamingResponseBody(ctx wrapper.HttpContext, pluginConfig config.PluginConfig, chunk []byte, isLastChunk bool) []byte {
 	if s, _ := ctx.GetContext(managedExecutionContextKey).(*managedExecutionState); s != nil && s.router != nil {
 		return observeManagedRouterChunk(ctx, s, chunk, isLastChunk)
 	}
@@ -992,4 +1060,121 @@ func isSupportedRequestContentType(apiName provider.ApiName, contentType string)
 		return apiName == provider.ApiNameImageEdit || apiName == provider.ApiNameImageVariation
 	}
 	return false
+}
+
+func sseOutputTokensPerSec(ctx wrapper.HttpContext) uint64 {
+	if limit, ok := ctx.GetContext(ctxSSEOutputTokensPerSec).(uint64); ok && limit > 0 {
+		return limit
+	}
+	if limit := ssepacer.ReadPropertyLimit(); limit > 0 {
+		ctx.SetContext(ctxSSEOutputTokensPerSec, limit)
+		return limit
+	}
+	return 0
+}
+
+func shouldPaceSSEResponse(ctx wrapper.HttpContext) bool {
+	if sseOutputTokensPerSec(ctx) == 0 {
+		return false
+	}
+	contentType, err := proxywasm.GetHttpResponseHeader("content-type")
+	if err != nil {
+		return false
+	}
+	return strings.Contains(strings.ToLower(contentType), "text/event-stream")
+}
+
+func captureDashScopeSSEHeader(ctx wrapper.HttpContext) {
+	if ctx == nil {
+		return
+	}
+	if sseHdr, err := proxywasm.GetHttpRequestHeader("x-dashscope-sse"); err == nil && strings.EqualFold(strings.TrimSpace(sseHdr), "enable") {
+		ctx.SetContext(ctxDashScopeSSEHeader, true)
+	}
+}
+
+func captureDashScopeIncrementalMode(ctx wrapper.HttpContext, body []byte) {
+	if ctx == nil || len(body) == 0 {
+		return
+	}
+	if inc, ok := parseDashScopeIncrementalMode(body, ctx.GetBoolContext(ctxDashScopeSSEHeader, false)); ok {
+		ctx.SetContext(ctxDashScopeIncremental, inc)
+	}
+}
+
+func parseDashScopeIncrementalMode(body []byte, hasDashScopeSSEHeader bool) (bool, bool) {
+	if len(body) == 0 {
+		return false, false
+	}
+	if inc := gjson.GetBytes(body, "parameters.incremental_output"); inc.Exists() && (inc.Type == gjson.True || inc.Type == gjson.False) {
+		return inc.Bool(), true
+	}
+	if hasDashScopeSSEHeader {
+		if gjson.GetBytes(body, "parameters.enable_thinking").Bool() {
+			return true, true
+		}
+		return false, true
+	}
+	return false, false
+}
+
+func resolveDashScopeIncrementalMode(ctx wrapper.HttpContext) *bool {
+	if ctx == nil {
+		return nil
+	}
+	if v, ok := ctx.GetContext(ctxDashScopeIncremental).(bool); ok {
+		return &v
+	}
+	hasSSEHeader := ctx.GetBoolContext(ctxDashScopeSSEHeader, false)
+	if s, _ := ctx.GetContext(managedExecutionContextKey).(*managedExecutionState); s != nil && len(s.publicRequest) > 0 {
+		if v, ok := parseDashScopeIncrementalMode(s.publicRequest, hasSSEHeader); ok {
+			return &v
+		}
+	}
+	if raw, _ := ctx.GetContext(provider.CtxRequestBody).([]byte); len(raw) > 0 {
+		if v, ok := parseDashScopeIncrementalMode(raw, hasSSEHeader); ok {
+			return &v
+		}
+	}
+	return nil
+}
+
+func getOrCreateAIProxySSEPacerState(ctx wrapper.HttpContext) *ssepacer.GatewayStreamState {
+	if state, _ := ctx.GetContext(ctxSSEPacerState).(*ssepacer.GatewayStreamState); state != nil {
+		return state
+	}
+	limit := sseOutputTokensPerSec(ctx)
+	if limit == 0 {
+		return nil
+	}
+	cfg := ssepacer.DefaultConfig(limit, ssepacer.ProtocolAuto)
+	cfg.DashScopeIncremental = resolveDashScopeIncrementalMode(ctx)
+	state := &ssepacer.GatewayStreamState{
+		Pacer: ssepacer.NewStreamPacer(cfg),
+	}
+	ctx.SetContext(ctxSSEPacerState, state)
+	return state
+}
+
+func paceAIProxySSEChunk(ctx wrapper.HttpContext, chunk []byte, isLastChunk bool) []byte {
+	state := getOrCreateAIProxySSEPacerState(ctx)
+	if state == nil {
+		return chunk
+	}
+	return aiProxySSEPacer.HandleChunk(ctx, state, chunk, isLastChunk)
+}
+
+func enqueuePacedAIProxySSEAsync(ctx wrapper.HttpContext, chunk []byte, endOfStream bool) (bool, error) {
+	state := getOrCreateAIProxySSEPacerState(ctx)
+	if state == nil {
+		return false, nil
+	}
+	return true, aiProxySSEPacer.EnqueueAsync(ctx, state, chunk, endOfStream)
+}
+
+func onAIProxyStreamDone(ctx wrapper.HttpContext, pluginConfig config.PluginConfig) {
+	if state, _ := ctx.GetContext(ctxSSEPacerState).(*ssepacer.GatewayStreamState); state != nil {
+		aiProxySSEPacer.Cancel(state)
+	}
+	onManagedStreamDone(ctx, pluginConfig)
 }

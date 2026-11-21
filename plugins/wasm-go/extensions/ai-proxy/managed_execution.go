@@ -120,32 +120,33 @@ type managedRedisSettings struct {
 }
 
 type managedSettings struct {
-	ProtocolMode         string                   `json:"-"`
-	SendTransport        string                   `json:"send_transport,omitempty"`
-	RouterToolUsage      bool                     `json:"router_tool_usage,omitempty"`
-	StreamProjection     bool                     `json:"stream_projection,omitempty"`
-	StreamProtocol       string                   `json:"stream_protocol,omitempty"`
-	ResponseProfile      clientresponse.Profile   `json:"response_profile,omitempty"`
-	ToolPolicy           *managedToolSettings     `json:"tool_policy,omitempty"`
-	MediaDispatchMode    string                   `json:"media_dispatch_mode,omitempty"`
-	ProducerID           string                   `json:"producer_id"`
-	CallIdentitySource   string                   `json:"call_identity_source"`
-	PrivateStream        string                   `json:"private_stream"`
-	Redis                managedRedisSettings     `json:"redis"`
-	UpstreamPath         string                   `json:"upstream_path"`
-	Authority            string                   `json:"authority"`
-	CredentialValue      string                   `json:"credential_value,omitempty"`
-	Credentials          []managedCredential      `json:"credentials,omitempty"`
-	TimeoutMS            uint32                   `json:"timeout_ms,omitempty"`
-	RouterTimeoutMS      *uint32                  `json:"router_timeout_ms,omitempty"`
-	RouterReentry        bool                     `json:"router_reentry,omitempty"`
-	RouterOriginalDomain bool                     `json:"router_reentry_original_domain,omitempty"`
-	InputProtocol        string                   `json:"input_protocol,omitempty"`
-	UpstreamProtocol     string                   `json:"upstream_protocol,omitempty"`
-	MaxOutputTokens      *int32                   `json:"max_output_tokens,omitempty"`
-	UpstreamHealth       *managedHealthSettings   `json:"upstream_health,omitempty"`
-	InternalAuthority    *managedInternalEndpoint `json:"internal_authority,omitempty"`
-	TextExecution        *managedTextSettings     `json:"text_execution,omitempty"`
+	ProtocolMode         string                      `json:"-"`
+	SendTransport        string                      `json:"send_transport,omitempty"`
+	RouterToolUsage      bool                        `json:"router_tool_usage,omitempty"`
+	StreamProjection     bool                        `json:"stream_projection,omitempty"`
+	StreamProtocol       string                      `json:"stream_protocol,omitempty"`
+	ResponseProfile      clientresponse.Profile      `json:"response_profile,omitempty"`
+	ToolPolicy           *managedToolSettings        `json:"tool_policy,omitempty"`
+	MediaDispatchMode    string                      `json:"media_dispatch_mode,omitempty"`
+	ProducerID           string                      `json:"producer_id"`
+	CallIdentitySource   string                      `json:"call_identity_source"`
+	PrivateStream        string                      `json:"private_stream"`
+	Redis                managedRedisSettings        `json:"redis"`
+	UpstreamPath         string                      `json:"upstream_path"`
+	Authority            string                      `json:"authority"`
+	CredentialValue      string                      `json:"credential_value,omitempty"`
+	Credentials          []managedCredential         `json:"credentials,omitempty"`
+	TimeoutMS            uint32                      `json:"timeout_ms,omitempty"`
+	RouterTimeoutMS      *uint32                     `json:"router_timeout_ms,omitempty"`
+	RouterReentry        bool                        `json:"router_reentry,omitempty"`
+	RouterOriginalDomain bool                        `json:"router_reentry_original_domain,omitempty"`
+	InputProtocol        string                      `json:"input_protocol,omitempty"`
+	UpstreamProtocol     string                      `json:"upstream_protocol,omitempty"`
+	MaxOutputTokens      *int32                      `json:"max_output_tokens,omitempty"`
+	UpstreamHealth       *managedHealthSettings      `json:"upstream_health,omitempty"`
+	InternalAuthority    *managedInternalEndpoint    `json:"internal_authority,omitempty"`
+	TextExecution        *managedTextSettings        `json:"text_execution,omitempty"`
+	PromptCache          *managedPromptCacheSettings `json:"prompt_cache,omitempty"`
 }
 
 type managedRedisClient interface {
@@ -504,6 +505,11 @@ type managedExecutionState struct {
 	bailianRequestIDConflict                                   bool
 	streaming                                                  bool
 	requestText                                                string
+	logicalRequestText                                         string
+	promptCacheInFlight, promptCacheResolved                   bool
+	promptCacheResourceName, promptCacheStatus                 string
+	promptCacheAuxStatus                                       int
+	promptCacheAuxLatencyMS, promptCacheAuxTokens              int64
 	publicRequest                                              []byte
 	baseCanonical                                              *canonical.Request
 	publicPartial                                              json.RawMessage
@@ -651,7 +657,7 @@ func onManagedRequestBody(ctx wrapper.HttpContext, cfg config.PluginConfig, body
 		dispatchManagedRouter(ctx, state, request)
 		return types.ActionPause, true
 	}
-	if state.dispatchStarted || state.closed || state.healthInFlight || state.resourcesRestoring {
+	if state.dispatchStarted || state.closed || state.healthInFlight || state.resourcesRestoring || state.promptCacheInFlight {
 		return types.ActionPause, true
 	}
 	if state.internal != nil && state.internal.checkStarted {
@@ -923,6 +929,7 @@ func prepareManagedSelectedRequest(ctx wrapper.HttpContext, state *managedExecut
 			}
 		}
 	}
+	applyManagedInRequestPromptCache(managed, &request)
 	if len(request.Body) == 0 || uint64(len(request.Body)) > uint64(defaultMaxBodyBytes) {
 		rejectManagedPreparation(ctx, state, 413, "mapped_request_body_out_of_bounds")
 		return managedProtocolRequest{}, false
@@ -953,12 +960,19 @@ func prepareManagedSelectedRequest(ctx wrapper.HttpContext, state *managedExecut
 // Remains the sole provider send. Health callbacks can enter it once only after
 // an eligible current view or the first certainly committed recovery Consume.
 func dispatchManagedPreparedRequest(ctx wrapper.HttpContext, state *managedExecutionState, basis bodybasis.Snapshot, request managedProtocolRequest) {
-	if managedTextStopped(state) || state.dispatchStarted {
+	if managedTextStopped(state) || state.dispatchStarted || state.promptCacheInFlight {
 		return
 	}
 	if !state.admissionCurrent(time.Now()) || state.health != nil && state.health.claimID != nil && !time.Now().Before(state.health.claimDeadline) {
 		rejectManagedPreparation(ctx, state, 503, "health_or_admission_expired")
 		return
+	}
+	if !state.promptCacheResolved {
+		var async bool
+		request, async = prepareManagedIndependentPromptCache(ctx, state, basis, request)
+		if async {
+			return
+		}
 	}
 	managed := state.config
 	body := request.Body
@@ -1013,7 +1027,11 @@ func dispatchManagedPreparedRequest(ctx wrapper.HttpContext, state *managedExecu
 }
 
 func prepareManagedExecution(s *managedExecutionState, basis bodybasis.Snapshot, body []byte) error {
-	s.requestText = tokenestimate.RequestText(body)
+	if s.logicalRequestText != "" {
+		s.requestText = s.logicalRequestText
+	} else {
+		s.requestText = tokenestimate.RequestText(body)
+	}
 	profile := s.config.profile
 	switch profile.UpstreamProtocol {
 	case managedProtocolChat, managedProtocolMessages, managedProtocolResponses,

@@ -11,6 +11,7 @@ import (
 	"github.com/higress-group/wasm-go/pkg/ai/fixedtools"
 	"github.com/higress-group/wasm-go/pkg/ai/memorycache"
 	"github.com/higress-group/wasm-go/pkg/ai/protocol"
+	"github.com/higress-group/wasm-go/pkg/ai/ssepacer"
 	"github.com/higress-group/wasm-go/pkg/log"
 	"github.com/higress-group/wasm-go/pkg/wrapper"
 	"github.com/tidwall/gjson"
@@ -43,16 +44,40 @@ const (
 	CACHE_SEMANTIC_CONTEXT_KEY   = "cacheSemanticContextDigest"
 	CACHE_LOCAL_REPLAY_KEY       = "cacheLocalReplay"
 	CACHE_LOCAL_REPLY_POLICY_KEY = "cacheLocalReplyPolicy"
+	CACHE_SSE_LIMIT_KEY          = "cacheSSEOutputTokensPerSec"
+	CACHE_PACED_REPLAY_KEY       = "cachePacedReplay"
 
 	DEFAULT_MAX_BODY_BYTES uint32 = 100 * 1024 * 1024
 )
+
+var (
+	aiCacheSSEPacer             = ssepacer.NewGatewayPacer()
+	cacheSSEPacerTickRegistered bool
+)
+
+func resetCacheSSEPacerTick(_ wrapper.PluginContext) error {
+	cacheSSEPacerTickRegistered = false
+	return nil
+}
+
+func ensureCacheSSEPacerTickRegistered() {
+	if !cacheSSEPacerTickRegistered {
+		cacheSSEPacerTickRegistered = true
+		wrapper.RegisterTickFunc(100, tickCacheSSEPacer)
+	}
+}
+
+func tickCacheSSEPacer() {
+	aiCacheSSEPacer.Tick()
+}
 
 func main() {}
 
 func init() {
 	// CreateClient()
-	wrapper.SetCtx(
+	ssepacer.SetCtx(
 		PLUGIN_NAME,
+		wrapper.PrePluginStartOrReload[config.PluginConfig](resetCacheSSEPacerTick),
 		wrapper.ParseOverrideConfigBy(parseConfig, parseOverrideConfig),
 		wrapper.ProcessRequestHeadersBy(onHttpRequestHeaders),
 		wrapper.ProcessRequestBodyBy(onHttpRequestBody),
@@ -64,6 +89,7 @@ func init() {
 }
 
 func parseConfig(json gjson.Result, c *config.PluginConfig, log log.Log) error {
+	ensureCacheSSEPacerTickRegistered()
 	if json.Get("tenant_policies").Exists() {
 		return parseTenantCachePolicies(json, c, log)
 	}
@@ -83,6 +109,7 @@ func parseConfig(json gjson.Result, c *config.PluginConfig, log log.Log) error {
 }
 
 func parseOverrideConfig(json gjson.Result, global config.PluginConfig, c *config.PluginConfig, log log.Log) error {
+	ensureCacheSSEPacerTickRegistered()
 	if json.Get("tenant_policies").Exists() || global.TenantPolicies != nil {
 		return parseConfig(json, c, log)
 	}
@@ -102,6 +129,9 @@ func parseOverrideConfig(json gjson.Result, global config.PluginConfig, c *confi
 
 func onHttpRequestHeaders(ctx wrapper.HttpContext, c config.PluginConfig, log log.Log) (action types.Action) {
 	ctx.DisableReroute()
+	if limit := ssepacer.ReadLimit(); limit > 0 {
+		ctx.SetContext(CACHE_SSE_LIMIT_KEY, limit)
+	}
 	c = selectedCachePolicy(ctx, c)
 	if c.LocalReplyPolicy != nil {
 		ctx.SetContext(CACHE_LOCAL_REPLY_POLICY_KEY, c.LocalReplyPolicy)
@@ -397,6 +427,14 @@ func consumeThinMemoryDigest(ctx wrapper.HttpContext, c config.PluginConfig) {
 }
 
 func onHttpResponseHeaders(ctx wrapper.HttpContext, c config.PluginConfig, log log.Log) types.Action {
+	if ctx.GetBoolContext(CACHE_LOCAL_REPLAY_KEY, false) {
+		if ctx.GetContext(CACHE_PACED_REPLAY_KEY) == nil {
+			ctx.DontReadResponseBody()
+		} else {
+			_ = proxywasm.RemoveHttpResponseHeader("content-length")
+		}
+		return types.ActionContinue
+	}
 	c = selectedCachePolicy(ctx, c)
 	if cacheGateReason(ctx) != "" || ctx.GetContext(SKIP_CACHE_HEADER) != nil {
 		ctx.SetUserAttribute("cache_status", "skip")
@@ -482,6 +520,12 @@ func isTruthyHeaderValue(value string) bool {
 }
 
 func onHttpResponseBody(ctx wrapper.HttpContext, c config.PluginConfig, chunk []byte, isLastChunk bool, log log.Log) []byte {
+	if ctx.GetBoolContext(CACHE_LOCAL_REPLAY_KEY, false) {
+		if paced, _ := ctx.GetContext(CACHE_PACED_REPLAY_KEY).(*ssepacer.GatewayStreamState); paced != nil {
+			return aiCacheSSEPacer.HandleChunk(ctx, paced, chunk, isLastChunk)
+		}
+		return chunk
+	}
 	c = selectedCachePolicy(ctx, c)
 	log.Debugf("[onHttpResponseBody] is last chunk: %v", isLastChunk)
 	log.Debugf("[onHttpResponseBody] chunk: %s", string(chunk))

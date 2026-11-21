@@ -15,6 +15,8 @@ import (
 	"github.com/higress-group/wasm-go/pkg/ai/clientresponse"
 	"github.com/higress-group/wasm-go/pkg/ai/executionfacts"
 	"github.com/higress-group/wasm-go/pkg/ai/observedusage"
+	"github.com/higress-group/wasm-go/pkg/ai/streamusage"
+	"github.com/higress-group/wasm-go/pkg/ai/tokenestimate"
 	"github.com/higress-group/wasm-go/pkg/wrapper"
 	"github.com/tidwall/gjson"
 )
@@ -47,8 +49,12 @@ type managedRouterResponse struct {
 	conversionFinish   []byte
 	conversionUsage    []byte
 	terminalEvent      clientresponse.Event
-	heldRaw            []byte
-	rawAliasesInvalid  bool
+	heldRaw              []byte
+	rawAliasesInvalid    bool
+	streamInputEstimate  int64
+	streamInputEstimated bool
+	streamOutputEstimate int64
+	streamOutputTextLen  int
 }
 
 func (r *managedRouterResponse) pushStream(chunk []byte, after func(managedProtocolEvent), comment func(), end bool) {
@@ -366,6 +372,7 @@ func observeManagedRouterChunk(ctx wrapper.HttpContext, s *managedExecutionState
 	} else {
 		r.pushStream(chunk, nil, nil, end)
 	}
+	publishManagedRouterStreamEstimate(s)
 	if !end {
 		return chunk
 	}
@@ -382,7 +389,10 @@ func observeManagedRouterChunk(ctx wrapper.HttpContext, s *managedExecutionState
 			// injection, so publish usage and retain/dispatch facts while HTTP is alive.
 			finishManagedRouter(ctx, s, true)
 			r.injectingTerminal = true
-			injectErr := injectManagedRouterTerminal(final, true)
+			handled, injectErr := enqueuePacedAIProxySSEAsync(ctx, final, true)
+			if !handled {
+				injectErr = injectManagedRouterTerminal(final, true)
+			}
 			r.injectingTerminal = false
 			if injectErr != nil {
 				r.projectionFailed = true
@@ -641,4 +651,116 @@ func replaceManagedRouterJSON(ctx wrapper.HttpContext, status uint16, headers []
 		return false
 	}
 	return true
+}
+
+func publishManagedRouterStreamEstimate(s *managedExecutionState) {
+	if s == nil || s.router == nil || s.callID == "" || s.config == nil {
+		return
+	}
+	r := s.router
+	model := s.config.release.Descriptor.UpstreamModel
+	publicModel := s.config.release.PublicModel
+	if publicModel == "" {
+		publicModel = model
+	}
+	if !r.streamInputEstimated {
+		r.streamInputEstimated = true
+		if s.requestText != "" {
+			if n, err := tokenestimate.Count(model, s.requestText); err == nil && n > 0 {
+				r.streamInputEstimate = n
+			}
+		}
+		if logicalIn, ok := streamusage.ReadLogicalInput(); ok && logicalIn > r.streamInputEstimate {
+			r.streamInputEstimate = logicalIn
+		}
+	}
+
+	var (
+		fullText    string
+		incremental = true
+	)
+	switch {
+	case r.supplier != nil && r.supplier.text.Len() > 0:
+		fullText = r.supplier.text.String()
+		incremental = r.supplier.incremental
+	case r.chat != nil && r.chat.estimatedOutput() > 0:
+		r.streamOutputEstimate = max(r.streamOutputEstimate, r.chat.estimatedOutput())
+	case r.native != nil && r.native.estimatedOutput() > 0:
+		r.streamOutputEstimate = max(r.streamOutputEstimate, r.native.estimatedOutput())
+	case r.dashScope != nil && r.dashScope.text.Len() > 0:
+		fullText = r.dashScope.text.String()
+		incremental = r.dashScope.incremental
+	}
+	if fullText != "" {
+		if incremental {
+			if len(fullText) > r.streamOutputTextLen {
+				if n, err := tokenestimate.Count(model, fullText[r.streamOutputTextLen:]); err == nil && n > 0 {
+					r.streamOutputEstimate += n
+				}
+				r.streamOutputTextLen = len(fullText)
+			}
+		} else {
+			if n, err := tokenestimate.Count(model, fullText); err == nil && n > r.streamOutputEstimate {
+				r.streamOutputEstimate = n
+			}
+		}
+	}
+
+	var reportedInput, reportedOutput int64
+	readReported := func(u *executionfacts.Usage) {
+		if u == nil || u.Status != "reported" {
+			return
+		}
+		if v, err := strconv.ParseInt(u.Quantities["input"], 10, 64); err == nil && v > reportedInput {
+			reportedInput = v
+		}
+		if v, err := strconv.ParseInt(u.Quantities["output"], 10, 64); err == nil && v > reportedOutput {
+			reportedOutput = v
+		}
+	}
+	if r.supplier != nil {
+		readReported(r.supplier.usage)
+		readReported(r.supplier.priorUsage)
+	}
+	if r.chat != nil {
+		readReported(r.chat.finalUsage)
+		readReported(r.chat.priorUsage)
+	}
+	if r.native != nil {
+		readReported(r.native.observed.Usage)
+		if len(r.native.messageUsage) > 0 {
+			var msgIn, msgCacheWrite, msgCacheRead, msgOut int64
+			if c, ok := managedCount(r.native.messageUsage["input_tokens"]); ok && c.IsInt64() {
+				msgIn = c.Int64()
+			}
+			if c, ok := managedCount(r.native.messageUsage["cache_creation_input_tokens"]); ok && c.IsInt64() {
+				msgCacheWrite = c.Int64()
+			}
+			if c, ok := managedCount(r.native.messageUsage["cache_read_input_tokens"]); ok && c.IsInt64() {
+				msgCacheRead = c.Int64()
+			}
+			if c, ok := managedCount(r.native.messageUsage["output_tokens"]); ok && c.IsInt64() {
+				msgOut = c.Int64()
+			}
+			if totalIn := msgIn + msgCacheWrite + msgCacheRead; totalIn > reportedInput {
+				reportedInput = totalIn
+			}
+			if msgOut > reportedOutput {
+				reportedOutput = msgOut
+			}
+		}
+	}
+
+	input := max(r.streamInputEstimate, reportedInput)
+	output := max(r.streamOutputEstimate, reportedOutput)
+	if input == 0 && output == 0 {
+		return
+	}
+	_ = streamusage.PublishStream(streamusage.StreamObservation{
+		CallID:       s.callID,
+		Model:        publicModel,
+		Input:        input,
+		Output:       output,
+		ObservedAtMS: time.Now().UnixMilli(),
+	})
 }

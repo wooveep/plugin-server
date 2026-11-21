@@ -28,9 +28,10 @@ type managedNativeStream struct {
 	terminalInputSettled bool
 	messageUsage         map[string]json.RawMessage
 	publicUsage          clientresponse.Usage
-	collectText          bool
-	text                 strings.Builder
-	textLimited          bool
+	collectText           bool
+	text                  strings.Builder
+	textLimited           bool
+	estimatedOutputTokens int64
 }
 
 func newManagedNativeStream(protocol string, terminalInput, collectText bool) *managedNativeStream {
@@ -55,7 +56,7 @@ func (s *managedNativeStream) push(chunk []byte, after func(managedProtocolEvent
 			kind = gjson.GetBytes(event.Data, "type").String()
 		}
 		// Completed Responses items echo the deltas already received.
-		if s.collectText && !s.textLimited {
+		if s.collectText {
 			var text string
 			switch kind {
 			case "response.output_text.delta", "response.function_call_arguments.delta":
@@ -78,11 +79,16 @@ func (s *managedNativeStream) push(chunk []byte, after func(managedProtocolEvent
 				}
 			}
 			if text != "" {
-				if s.text.Len()+len(text) <= managedEstimateTextBytes {
-					s.text.WriteString(text)
-				} else {
-					s.textLimited = true
-					s.text.Reset()
+				if !s.textLimited {
+					if s.text.Len()+len(text) <= managedEstimateTextBytes {
+						s.text.WriteString(text)
+					} else {
+						s.textLimited = true
+						s.text.Reset()
+					}
+				}
+				if n, err := tokenestimate.Count(s.observed.ResponseModel, text); err == nil && n > 0 {
+					s.estimatedOutputTokens += n
 				}
 			}
 		}
@@ -266,6 +272,13 @@ func (s *managedNativeStream) observation() managedProtocolObservation {
 		return managedProtocolStreamUnknown("stream_terminal_not_observed")
 	}
 	return s.observed
+}
+
+func (s *managedNativeStream) estimatedOutput() int64 {
+	if s == nil {
+		return 0
+	}
+	return s.estimatedOutputTokens
 }
 
 func (s *managedNativeStream) estimateBody() []byte {

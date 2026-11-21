@@ -21,6 +21,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"ai-token-ratelimit/config"
 	"ai-token-ratelimit/util"
@@ -29,6 +30,7 @@ import (
 	"github.com/higress-group/proxy-wasm-go-sdk/proxywasm/types"
 	"github.com/higress-group/wasm-go/pkg/ai/clientresponse"
 	"github.com/higress-group/wasm-go/pkg/ai/observedusage"
+	"github.com/higress-group/wasm-go/pkg/ai/streamusage"
 	"github.com/higress-group/wasm-go/pkg/log"
 	"github.com/higress-group/wasm-go/pkg/tokenusage"
 	"github.com/higress-group/wasm-go/pkg/wrapper"
@@ -39,14 +41,42 @@ import (
 func main() {}
 
 func init() {
-	wrapper.SetCtx(
+	vmCtx := wrapper.NewCommonVmCtx(
 		"ai-token-ratelimit",
 		wrapper.ParseConfig(parseConfig),
 		wrapper.ProcessRequestHeaders(onHttpRequestHeaders),
+		wrapper.ProcessStreamingRequestBody(onHttpStreamingRequestBody),
 		wrapper.ProcessResponseHeaders(onHttpResponseHeaders),
 		wrapper.ProcessStreamingResponseBody(onHttpStreamingBody),
 		wrapper.ProcessResponseBody(onHttpResponseBody),
+		wrapper.ProcessStreamDone(onHttpStreamDone),
 	)
+	proxywasm.SetVMContext(&tokenRateLimitVMCtx{CommonVmCtx: vmCtx})
+}
+
+type tokenRateLimitVMCtx struct {
+	*wrapper.CommonVmCtx[config.AiTokenRateLimitConfig]
+}
+
+func (v *tokenRateLimitVMCtx) NewPluginContext(contextID uint32) types.PluginContext {
+	return &tokenRateLimitPluginCtx{
+		PluginContext: v.CommonVmCtx.NewPluginContext(contextID),
+		rootContextID: contextID,
+	}
+}
+
+type tokenRateLimitPluginCtx struct {
+	types.PluginContext
+	rootContextID uint32
+}
+
+func (p *tokenRateLimitPluginCtx) NewHttpContext(contextID uint32) types.HttpContext {
+	httpCtx := p.PluginContext.NewHttpContext(contextID)
+	if w, ok := httpCtx.(wrapper.HttpContext); ok {
+		w.SetContext(StreamContextIDKey, contextID)
+		w.SetContext(StreamRootContextIDKey, p.rootContextID)
+	}
+	return httpCtx
 }
 
 const (
@@ -89,15 +119,13 @@ const (
 	// MultiKeyResponsePhaseScript 多规则响应阶段累加脚本（仅 ai-token-ratelimit 使用）
 	// KEYS = [key1, ..., keyN]
 	// ARGV = [threshold1, window1, count1, ..., thresholdN, windowN, countN]
-	// 每条规则独立判断 current <= threshold 才累加；返回 KEYS 数量
+	// 对已放行请求执行正增量 INCRBY（超额后继续累计），保持原键 TTL；返回 KEYS 数量
 	MultiKeyResponsePhaseScript = `
 		for i = 1, #KEYS do
-			local threshold = tonumber(ARGV[3*i - 2])
-			local window    = tonumber(ARGV[3*i - 1])
-			local added     = tonumber(ARGV[3*i])
-			local current = tonumber(redis.call('get', KEYS[i]) or "0")
-			if current <= threshold then
-				current = redis.call('incrby', KEYS[i], added)
+			local window = tonumber(ARGV[3*i - 1])
+			local added  = tonumber(ARGV[3*i])
+			if added > 0 then
+				local current = redis.call('incrby', KEYS[i], added)
 				if current == added then
 					redis.call('expire', KEYS[i], window)
 				else
@@ -109,7 +137,10 @@ const (
 		return #KEYS
 	`
 
-	LimitRedisContextKey = "LimitRedisContext"
+	LimitRedisContextKey   = "LimitRedisContext"
+	StreamStateCtxKey      = "TokenRateLimitStreamState"
+	StreamContextIDKey     = "TokenRateLimitContextID"
+	StreamRootContextIDKey = "TokenRateLimitRootContextID"
 
 	CookieHeader = "cookie"
 
@@ -141,6 +172,7 @@ func parseConfig(json gjson.Result, cfg *config.AiTokenRateLimitConfig) error {
 	}
 	// Metric settings
 	cfg.CounterMetrics = make(map[string]proxywasm.MetricCounter)
+	wrapper.RegisterTickFunc(100, flushActiveStreams)
 	return nil
 }
 
@@ -149,9 +181,13 @@ func onHttpRequestHeaders(ctx wrapper.HttpContext, cfg config.AiTokenRateLimitCo
 
 	matched := collectMatchedRules(ctx, cfg)
 	if len(matched) == 0 {
-		// 无任何规则命中：直接放行，不发起 Redis 调用
+		// 无任何规则命中：直接放行，不发起 Redis 调用，不缓冲请求体
+		ctx.DontReadRequestBody()
 		log.Debugf("ai-token-ratelimit: no rule matched, path=%s host=%s", ctx.Path(), ctx.Host())
 		return types.ActionContinue
+	}
+	if !ctx.HasRequestBody() {
+		ctx.DontReadRequestBody()
 	}
 
 	log.Debugf("ai-token-ratelimit: request phase matched %d rule(s), path=%s host=%s",
@@ -169,13 +205,27 @@ func onHttpRequestHeaders(ctx wrapper.HttpContext, cfg config.AiTokenRateLimitCo
 		args = append(args, m.count, m.window)
 	}
 
-	// 暂存命中规则，供响应阶段多键 INCRBY 使用
-	ctx.SetContext(LimitRedisContextKey, LimitRedisContext{rules: matched})
+	admit := func() {
+		ctx.SetContext(LimitRedisContextKey, LimitRedisContext{rules: matched})
+		flushInterval := time.Duration(cfg.StreamFlushIntervalMS) * time.Millisecond
+		state := newAdmittedStreamState(matched, cfg.RedisClient, flushInterval)
+		if id, ok := ctx.GetContext(StreamContextIDKey).(uint32); ok {
+			state.contextID = id
+		}
+		if rootID, ok := ctx.GetContext(StreamRootContextIDKey).(uint32); ok {
+			state.rootContextID = rootID
+		}
+		if strings.Contains(ctx.Path(), "streamGenerateContent") {
+			state.streamRequested = true
+		}
+		ctx.SetContext(StreamStateCtxKey, state)
+	}
 
 	err := cfg.RedisClient.Eval(MultiKeyRequestPhaseScript, n, keys, args, func(response resp.Value) {
 		arr := response.Array()
 		if len(arr) != n {
 			log.Errorf("redis response length mismatch: got %d, want %d", len(arr), n)
+			admit()
 			_ = proxywasm.ResumeHttpRequest()
 			return
 		}
@@ -185,6 +235,7 @@ func onHttpRequestHeaders(ctx wrapper.HttpContext, cfg config.AiTokenRateLimitCo
 			ruleState := ruleResult.Array()
 			if len(ruleState) != 3 {
 				log.Errorf("redis sub-array length mismatch: got %d, want 3", len(ruleState))
+				admit()
 				_ = proxywasm.ResumeHttpRequest()
 				return
 			}
@@ -192,6 +243,7 @@ func onHttpRequestHeaders(ctx wrapper.HttpContext, cfg config.AiTokenRateLimitCo
 			current, currentErr := strconv.ParseInt(ruleState[1].String(), 10, 64)
 			if thresholdErr != nil || currentErr != nil {
 				log.Errorf("invalid Redis token counts for rule[%d]", i)
+				admit()
 				_ = proxywasm.ResumeHttpRequest()
 				return
 			}
@@ -203,6 +255,7 @@ func onHttpRequestHeaders(ctx wrapper.HttpContext, cfg config.AiTokenRateLimitCo
 				// 命中触发的第一条规则（按 collectMatchedRules 顺序，global 优先）
 				log.Debugf("ai-token-ratelimit: rule[%d] key=%s triggered (current=%d > threshold=%d), rejecting with code %d",
 					i, matched[i].key, current, threshold, cfg.RejectedCode)
+				ctx.DontReadRequestBody()
 				ctx.SetUserAttribute("token_ratelimit_status", "limited")
 				_ = ctx.WriteUserAttributeToLogWithKey(wrapper.AILogKey)
 				rejected(ctx, cfg, ttl)
@@ -211,31 +264,61 @@ func onHttpRequestHeaders(ctx wrapper.HttpContext, cfg config.AiTokenRateLimitCo
 		}
 
 		log.Debugf("ai-token-ratelimit: all %d rule(s) within threshold, allowing request to proceed", n)
+		admit()
 		_ = proxywasm.ResumeHttpRequest()
 	})
 
 	if err != nil {
 		log.Errorf("redis call failed: %v", err)
+		admit()
 		return types.ActionContinue
 	}
 	return types.HeaderStopAllIterationAndWatermark
 }
 
+func onHttpStreamingRequestBody(ctx wrapper.HttpContext, _ config.AiTokenRateLimitConfig, data []byte, endOfStream bool) []byte {
+	if state, ok := ctx.GetContext(StreamStateCtxKey).(*streamState); ok && state != nil && state.admitted {
+		state.appendRequestBodyChunk(data, endOfStream)
+		if endOfStream {
+			state.applyLogicalInputFilterState()
+			if state.streamRequested {
+				state.armAndRegisterStream()
+			}
+		}
+	}
+	return data
+}
+
 func onHttpResponseHeaders(ctx wrapper.HttpContext, _ config.AiTokenRateLimitConfig) types.Action {
+	state, _ := ctx.GetContext(StreamStateCtxKey).(*streamState)
+	if state != nil {
+		state.responseHeadersSeen = true
+		if statusStr, err := proxywasm.GetHttpResponseHeader(":status"); err == nil {
+			if code, parseErr := strconv.Atoi(statusStr); parseErr == nil && (code < 200 || code >= 300) {
+				state.statusOK = false
+			}
+		}
+	}
 	if !ctx.HasResponseBody() {
 		ctx.DontReadResponseBody()
+		if state != nil {
+			state.finishAndRelease()
+		}
 		return types.ActionContinue
 	}
-	matched, ok := ctx.GetContext(LimitRedisContextKey).(LimitRedisContext)
-	if !ok || len(matched.rules) == 0 {
+	if state == nil || !state.admitted || len(state.rules) == 0 {
 		return types.ActionContinue
 	}
 	contentType, _ := proxywasm.GetHttpResponseHeader("content-type")
 	mediaType, _, err := mime.ParseMediaType(contentType)
 	if err == nil && mediaType == "application/json" {
+		state.isJSON = true
+		activeStreams.unregister(state)
 		ctx.BufferResponseBody()
 		ctx.SetResponseBodyBufferLimit(defaultMaxResponseBodyBytes)
+		return types.ActionContinue
 	}
+	activeStreams.register(state)
 	return types.ActionContinue
 }
 
@@ -244,6 +327,12 @@ func onHttpStreamingBody(ctx wrapper.HttpContext, cfg config.AiTokenRateLimitCon
 }
 
 func onHttpResponseBody(ctx wrapper.HttpContext, cfg config.AiTokenRateLimitConfig, body []byte) types.Action {
+	state, _ := ctx.GetContext(StreamStateCtxKey).(*streamState)
+	defer func() {
+		if state != nil {
+			state.finishAndRelease()
+		}
+	}()
 	if usage, ok := observedusage.Read(); ok {
 		processTokenUsage(ctx, cfg, usage, true)
 		return types.ActionContinue
@@ -263,12 +352,37 @@ func onHttpResponseBody(ctx wrapper.HttpContext, cfg config.AiTokenRateLimitConf
 	return types.ActionContinue
 }
 
+func onHttpStreamDone(ctx wrapper.HttpContext, _ config.AiTokenRateLimitConfig) {
+	if state, ok := ctx.GetContext(StreamStateCtxKey).(*streamState); ok && state != nil {
+		if state.streamRequested && !state.isJSON && state.statusOK && !state.responseHeadersSeen {
+			state.flushDeltaAt(nowFunc(), true)
+		}
+		state.finishAndRelease()
+	}
+}
+
 func processResponseBody(ctx wrapper.HttpContext, cfg config.AiTokenRateLimitConfig, data []byte, endOfStream bool) []byte {
-	if usage, ok := observedusage.Read(); ok {
-		processTokenUsage(ctx, cfg, usage, endOfStream)
+	state, ok := ctx.GetContext(StreamStateCtxKey).(*streamState)
+	if !ok || state == nil || !state.admitted || len(state.rules) == 0 {
 		return data
 	}
-	processTokenUsage(ctx, cfg, tokenusage.GetTokenUsage(ctx, data), endOfStream)
+	arrivalTime := nowFunc()
+	state.applyLogicalInputFilterState()
+	if usage, ok := observedusage.Read(); ok {
+		state.applyDeliveryUsage(usage.InputToken, usage.OutputToken)
+	} else if streamObs, ok := streamusage.ReadStream(); ok {
+		state.applyStreamObservation(streamObs)
+	} else {
+		state.sse.push(data, endOfStream, func(payload []byte) {
+			observeSSEPayload(state, payload)
+		})
+	}
+	if endOfStream {
+		state.flushDeltaAt(arrivalTime, true)
+		state.finishAndRelease()
+	} else {
+		state.flushDeltaAt(arrivalTime, false)
+	}
 	return data
 }
 
@@ -308,27 +422,15 @@ func processTokenUsage(ctx wrapper.HttpContext, cfg config.AiTokenRateLimitConfi
 		return
 	}
 
-	// 多键 INCRBY：每条规则一组 (threshold, window, added)
-	n := len(limitRedisContext.rules)
-	keys := make([]interface{}, n)
-	args := make([]interface{}, 0, n*3)
-	added := inputToken + outputToken
-	log.Debugf("ai-token-ratelimit: response phase accumulating tokens input=%d output=%d total=%d across %d rule(s)",
-		inputToken, outputToken, added, n)
-	for i, r := range limitRedisContext.rules {
-		keys[i] = r.key
-		args = append(args, r.count, r.window, added)
-		log.Debugf("ai-token-ratelimit:   rule[%d] key=%s threshold=%d window=%ds added=%d",
-			i, r.key, r.count, r.window, added)
+	total := inputToken + outputToken
+	if state, ok := ctx.GetContext(StreamStateCtxKey).(*streamState); ok && state != nil && state.committed > 0 {
+		total -= state.committed
+		if total <= 0 {
+			return
+		}
+		state.committed += total
 	}
-
-	err := cfg.RedisClient.Eval(MultiKeyResponsePhaseScript, n, keys, args, func(response resp.Value) {
-		incremented := response.Integer()
-		log.Debugf("ai-token-ratelimit: response phase INCRBY done, %d/%d rule(s) updated", incremented, n)
-	})
-	if err != nil {
-		log.Errorf("redis call failed: %v", err)
-	}
+	_ = evalResponseIncrement(cfg.RedisClient, limitRedisContext.rules, total)
 }
 
 // collectMatchedRules 遍历 global_threshold 和 rule_items，返回所有命中规则。

@@ -30,9 +30,10 @@ type managedChatStream struct {
 	partial       bool
 	thinking      bool
 	collectText   bool
-	text          strings.Builder
-	estimateUsage json.RawMessage
-	textLimited   bool
+	text                  strings.Builder
+	estimateUsage         json.RawMessage
+	textLimited           bool
+	estimatedOutputTokens int64
 }
 
 func (s *managedChatStream) push(chunk []byte) {
@@ -81,13 +82,25 @@ func (s *managedChatStream) observeEvent(event managedProtocolEvent) {
 	}
 	if s.collectText {
 		s.thinking = s.thinking || managedQwenReasoning(event.Data)
+		text := tokenestimate.ResponseText(event.Data)
 		if !s.textLimited {
-			text := tokenestimate.ResponseText(event.Data)
 			if s.text.Len()+len(text) <= managedEstimateTextBytes {
 				s.text.WriteString(text)
 			} else {
 				s.textLimited = true
 				s.text.Reset()
+			}
+		}
+		if text != "" {
+			model := s.responseModel
+			if model == "" {
+				var m string
+				if json.Unmarshal(object["model"], &m) == nil {
+					model = m
+				}
+			}
+			if n, err := tokenestimate.Count(model, text); err == nil && n > 0 {
+				s.estimatedOutputTokens += n
 			}
 		}
 		if raw := object["usage"]; !managedProtocolNull(raw) {
@@ -154,6 +167,13 @@ func (s *managedChatStream) observeEvent(event managedProtocolEvent) {
 	if usage != nil && s.allChoicesFinished() {
 		s.finalUsage = usage
 	}
+}
+
+func (s *managedChatStream) estimatedOutput() int64 {
+	if s == nil {
+		return 0
+	}
+	return s.estimatedOutputTokens
 }
 
 func (s *managedChatStream) estimateBody() []byte {

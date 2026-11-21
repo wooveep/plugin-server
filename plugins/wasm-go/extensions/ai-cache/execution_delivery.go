@@ -17,6 +17,7 @@ import (
 	"github.com/higress-group/wasm-go/pkg/ai/executionfacts"
 	"github.com/higress-group/wasm-go/pkg/ai/mfjson"
 	"github.com/higress-group/wasm-go/pkg/ai/resourceref"
+	"github.com/higress-group/wasm-go/pkg/ai/ssepacer"
 	"github.com/higress-group/wasm-go/pkg/ai/tokenestimate"
 	logs "github.com/higress-group/wasm-go/pkg/log"
 	"github.com/higress-group/wasm-go/pkg/wrapper"
@@ -507,6 +508,9 @@ func nativeCacheFactGap(ctx wrapper.HttpContext, reason string) {
 	ctx.SetUserAttribute("execution_fact_gap_reason", reason)
 }
 func onNativeCacheStreamDone(ctx wrapper.HttpContext, _ config.PluginConfig, _ logs.Log) {
+	if paced, ok := ctx.GetContext(CACHE_PACED_REPLAY_KEY).(*ssepacer.GatewayStreamState); ok && paced != nil {
+		aiCacheSSEPacer.Cancel(paced)
+	}
 	if state, ok := ctx.GetContext(nativeCacheDeliveryContext).(*nativeCacheDeliveryState); ok && state != nil {
 		state.closed = true
 	}

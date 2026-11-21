@@ -101,6 +101,13 @@ type Consumer struct {
 	// @Description en-US Consumer-level HTTP header source switch overriding the global config.
 	// @Scope GLOBAL
 	InHeader *bool `yaml:"in_header,omitempty"`
+
+	// @Title 单条 SSE 输出限速 (token/s)
+	// @Title en-US Per-stream SSE output rate limit (tokens/sec)
+	// @Description 可选的单条 SSE 流每秒输出 token 上限，缺省或为 0 表示不限速。
+	// @Description en-US Optional per-stream SSE output limit in tokens per second. Unset or 0 means unlimited.
+	// @Scope GLOBAL
+	SSEOutputTokensPerSecond uint64 `yaml:"sse_output_tokens_per_second,omitempty"`
 }
 
 type extractionPlan struct {
@@ -110,12 +117,13 @@ type extractionPlan struct {
 }
 
 type credentialIdentity struct {
-	Name     string
-	Tenant   string
-	Consumer bool
-	Plan     extractionPlan
-	Balance  *balanceidentity.Snapshot
-	Service  *serviceidentity.Snapshot
+	Name                     string
+	Tenant                   string
+	Consumer                 bool
+	Plan                     extractionPlan
+	Balance                  *balanceidentity.Snapshot
+	Service                  *serviceidentity.Snapshot
+	SSEOutputTokensPerSecond uint64
 }
 
 type credentialCandidate struct {
@@ -319,6 +327,11 @@ func parseGlobalConfig(json gjson.Result, global *KeyAuthConfig, log log.Log) er
 			value := inQuery.Bool()
 			consumer.InQuery = &value
 		}
+		sseOutputLimit, err := parseConsumerSSEOutputRateLimit(item)
+		if err != nil {
+			return err
+		}
+		consumer.SSEOutputTokensPerSecond = sseOutputLimit
 		credentials, err := parseConsumerCredentials(item, &consumer)
 		if err != nil {
 			return err
@@ -347,12 +360,13 @@ func parseGlobalConfig(json gjson.Result, global *KeyAuthConfig, log log.Log) er
 				balance = &snapshot
 			}
 			if err := addCredentialIdentity(global.credentialIdentities, credential, credentialIdentity{
-				Name:     consumer.Name,
-				Tenant:   consumer.Tenant,
-				Consumer: true,
-				Plan:     plan,
-				Balance:  balance,
-				Service:  service,
+				Name:                     consumer.Name,
+				Tenant:                   consumer.Tenant,
+				Consumer:                 true,
+				Plan:                     plan,
+				Balance:                  balance,
+				Service:                  service,
+				SSEOutputTokensPerSecond: consumer.SSEOutputTokensPerSecond,
 			}); err != nil {
 				return err
 			}

@@ -537,6 +537,55 @@ type ProviderConfig struct {
 	// @Title zh-CN Provider 基础路径
 	// @Description zh-CN 当配置了此值时，各个 Provider 在改写请求路径时会将其添加到路径前面，例如配置"/api/ai"后，请求路径"/v1/chat/completions"会被改写为"/api/ai/v1/chat/completions"
 	providerBasePath string `required:"false" yaml:"providerBasePath"`
+	// promptCacheRedis configures the trusted Redis cluster for cross-Pod prompt cache reuse.
+	promptCacheRedis *promptCacheRedisConfig `required:"false" yaml:"promptCacheRedis"`
+}
+
+type promptCacheRedisConfig struct {
+	serviceName string
+	servicePort int64
+	username    string
+	password    string
+	database    int
+	timeout     int64
+}
+
+func (r *promptCacheRedisConfig) FromJson(json gjson.Result) {
+	r.serviceName = strings.TrimSpace(json.Get("service_name").String())
+	if r.serviceName == "" {
+		r.serviceName = strings.TrimSpace(json.Get("serviceName").String())
+	}
+	if port := json.Get("service_port"); port.Exists() {
+		r.servicePort = port.Int()
+	} else if port := json.Get("servicePort"); port.Exists() {
+		r.servicePort = port.Int()
+	} else {
+		r.servicePort = 6379
+	}
+	r.username = json.Get("username").String()
+	r.password = json.Get("password").String()
+	r.database = int(json.Get("database").Int())
+	if timeout := json.Get("timeout"); timeout.Exists() {
+		r.timeout = timeout.Int()
+	} else {
+		r.timeout = 1000
+	}
+}
+
+func (r *promptCacheRedisConfig) Validate() error {
+	if r.serviceName == "" {
+		return errors.New("missing service_name in prompt cache redis config")
+	}
+	if r.servicePort < 1 || r.servicePort > 65535 {
+		return errors.New("invalid service_port in prompt cache redis config")
+	}
+	if r.timeout < 1 || r.timeout > 60000 {
+		return errors.New("invalid timeout in prompt cache redis config")
+	}
+	if r.database < 0 {
+		return errors.New("invalid database in prompt cache redis config")
+	}
+	return nil
 }
 
 func (c *ProviderConfig) GetId() string {
@@ -791,6 +840,13 @@ func (c *ProviderConfig) FromJson(json gjson.Result) {
 		c.promoteThinkingOnEmpty = true
 	}
 	c.providerBasePath = json.Get("providerBasePath").String()
+	for _, key := range []string{"promptCacheRedis", "prompt_cache_redis", "redis"} {
+		if redisJson := json.Get(key); redisJson.Exists() && redisJson.IsObject() {
+			c.promptCacheRedis = &promptCacheRedisConfig{}
+			c.promptCacheRedis.FromJson(redisJson)
+			break
+		}
+	}
 }
 
 func (c *ProviderConfig) Validate() error {
@@ -799,6 +855,11 @@ func (c *ProviderConfig) Validate() error {
 	}
 	if c.context != nil {
 		if err := c.context.Validate(); err != nil {
+			return err
+		}
+	}
+	if c.promptCacheRedis != nil {
+		if err := c.promptCacheRedis.Validate(); err != nil {
 			return err
 		}
 	}

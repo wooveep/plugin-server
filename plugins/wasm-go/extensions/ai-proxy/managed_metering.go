@@ -18,7 +18,19 @@ const (
 	managedCacheExplicit managedCacheMode = "1"
 )
 
+func hasManagedOpenAIBreakpoint(item gjson.Result) bool {
+	bp := item.Get("prompt_cache_breakpoint")
+	if !bp.IsObject() {
+		return false
+	}
+	mode := bp.Get("mode").String()
+	return mode == "" || mode == "explicit"
+}
+
 func hasManagedCacheControl(request gjson.Result, protocol string) bool {
+	if hasManagedIndependentCacheResource(request) {
+		return true
+	}
 	if protocol == managedProtocolMessages {
 		if request.Get("cache_control.type").String() == "ephemeral" {
 			return true
@@ -37,12 +49,12 @@ func hasManagedCacheControl(request gjson.Result, protocol string) bool {
 		}
 		if input := request.Get("input"); input.IsArray() {
 			for _, item := range input.Array() {
-				if item.Get("cache_control.type").String() == "ephemeral" {
+				if item.Get("cache_control.type").String() == "ephemeral" || hasManagedOpenAIBreakpoint(item) {
 					return true
 				}
 				if content := item.Get("content"); content.IsArray() {
 					for _, block := range content.Array() {
-						if block.Get("cache_control.type").String() == "ephemeral" {
+						if block.Get("cache_control.type").String() == "ephemeral" || hasManagedOpenAIBreakpoint(block) {
 							return true
 						}
 					}
@@ -52,8 +64,11 @@ func hasManagedCacheControl(request gjson.Result, protocol string) bool {
 	}
 	for _, path := range []string{"messages", "input.messages"} {
 		for _, message := range request.Get(path).Array() {
+			if protocol == managedProtocolChat && hasManagedOpenAIBreakpoint(message) {
+				return true
+			}
 			for _, content := range message.Get("content").Array() {
-				if content.Get("cache_control.type").String() == "ephemeral" {
+				if content.Get("cache_control.type").String() == "ephemeral" || (protocol == managedProtocolChat && hasManagedOpenAIBreakpoint(content)) {
 					return true
 				}
 				if protocol == managedProtocolMessages {

@@ -2,7 +2,9 @@ package provider
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,8 +19,13 @@ import (
 	"github.com/google/uuid"
 	"github.com/higress-group/proxy-wasm-go-sdk/proxywasm"
 	"github.com/higress-group/proxy-wasm-go-sdk/proxywasm/types"
+	"github.com/higress-group/wasm-go/pkg/ai/balanceidentity"
+	"github.com/higress-group/wasm-go/pkg/ai/serviceidentity"
+	"github.com/higress-group/wasm-go/pkg/ai/streamusage"
+	"github.com/higress-group/wasm-go/pkg/ai/tokenestimate"
 	"github.com/higress-group/wasm-go/pkg/log"
 	"github.com/higress-group/wasm-go/pkg/wrapper"
+	"github.com/tidwall/resp"
 )
 
 // geminiProvider is the provider for google gemini/gemini flash service.
@@ -32,12 +39,293 @@ const (
 	geminiEmbeddingPath            = "batchEmbedContents"
 	geminiModelsPath               = "models"
 	geminiImageGenerationPath      = "predict"
+
+	ctxKeyPromptCacheTenantID    = "promptCacheTenantID"
+	ctxKeyPromptCachePrincipalID = "promptCachePrincipalID"
+
+	defaultGeminiPromptCacheMaxResponseBytes uint64 = 100 * 1024 * 1024
 )
 
 var geminiThinkingModels = map[string]bool{
 	"gemini-2.5-pro":        true,
 	"gemini-2.5-flash":      true,
 	"gemini-2.5-flash-lite": true,
+}
+
+var (
+	globalUnmanagedGeminiPromptCache = NewPromptCacheResourceStore()
+	unmanagedGeminiPromptCacheNow    = time.Now
+)
+
+// PromptCacheRedisClient is the minimal Redis command interface used for
+// cross-Pod Gemini cachedContents reuse.
+type PromptCacheRedisClient interface {
+	Command([]interface{}, wrapper.RedisResponseCallback) error
+}
+
+// GeminiPromptCacheScope identifies the isolation boundary for a Gemini
+// cachedContents resource.
+type GeminiPromptCacheScope struct {
+	TenantID     string
+	PrincipalID  string
+	Account      string
+	Endpoint     string
+	Model        string
+	PrefixDigest string
+}
+
+// GeminiPromptCacheAccountKey normalizes the supplier account or credential
+// discriminator so distinct accounts/credentials never share a cachedContent.
+func GeminiPromptCacheAccountKey(providerAccountID, credentialRef, credentialValue string) string {
+	if account := strings.TrimSpace(providerAccountID); account != "" {
+		return account
+	}
+	if ref := strings.TrimSpace(credentialRef); ref != "" {
+		return "credential:" + ref
+	}
+	if secret := strings.TrimSpace(credentialValue); secret != "" {
+		secretHash := sha256.Sum256([]byte(secret))
+		return "credential_sha256:" + hex.EncodeToString(secretHash[:])
+	}
+	return ""
+}
+
+// BuildGeminiPromptCacheScopeKey computes the shared scope key used across
+// worker memory, Envoy SharedData, and cross-Pod Redis.
+func BuildGeminiPromptCacheScopeKey(scope GeminiPromptCacheScope) string {
+	parts := []string{
+		strings.TrimSpace(scope.TenantID),
+		strings.TrimSpace(scope.PrincipalID),
+		strings.TrimSpace(scope.Account),
+		strings.ToLower(strings.TrimSpace(scope.Endpoint)),
+		strings.TrimSpace(scope.Model),
+		strings.TrimSpace(scope.PrefixDigest),
+	}
+	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
+	return hex.EncodeToString(sum[:])
+}
+
+// LookupGeminiCachedContentSync checks Tier 1 (worker memory) and Tier 2
+// (bounded Envoy SharedData) for an unexpired Gemini cachedContents mapping.
+func LookupGeminiCachedContentSync(scopeKey string, store *PromptCacheResourceStore, now time.Time) (PromptCacheResourceEntry, bool) {
+	if scopeKey == "" {
+		return PromptCacheResourceEntry{}, false
+	}
+	if store != nil {
+		if entry, hit := store.Get(scopeKey, now); hit {
+			return entry, true
+		}
+	}
+	if entry, hit := GetSharedPromptCacheResource(scopeKey, now); hit {
+		if store != nil {
+			store.Put(scopeKey, entry, now)
+		}
+		return entry, true
+	}
+	return PromptCacheResourceEntry{}, false
+}
+
+// StoreGeminiCachedContent persists an unexpired Gemini cachedContents mapping
+// into Tier 1 (worker memory), Tier 2 (SharedData), and Tier 3 (Redis, if configured).
+// When scopeKey is empty (missing trusted identity), nothing is stored or shared.
+func StoreGeminiCachedContent(scopeKey string, entry PromptCacheResourceEntry, store *PromptCacheResourceStore, redis PromptCacheRedisClient, now time.Time) {
+	if scopeKey == "" {
+		return
+	}
+	if store != nil {
+		store.Put(scopeKey, entry, now)
+	}
+	PutSharedPromptCacheResource(scopeKey, entry, now)
+	if redis == nil {
+		return
+	}
+	ttlMS := entry.ExpiresAt.Sub(now).Milliseconds()
+	if ttlMS <= 0 {
+		return
+	}
+	payload, err := EncodePromptCacheResourceEntry(entry)
+	if err != nil {
+		return
+	}
+	_ = redis.Command([]interface{}{"SET", PromptCacheRedisKeyPrefix + scopeKey, string(payload), "PX", ttlMS}, func(resp.Value) {})
+}
+
+// LookupGeminiCachedContentRedis performs an async Tier 3 cross-Pod Redis lookup.
+// It returns true when the Redis callout was dispatched.
+func LookupGeminiCachedContentRedis(
+	scopeKey string,
+	store *PromptCacheResourceStore,
+	redis PromptCacheRedisClient,
+	nowFn func() time.Time,
+	onResult func(entry PromptCacheResourceEntry, hit bool),
+) bool {
+	if scopeKey == "" || redis == nil {
+		return false
+	}
+	if nowFn == nil {
+		nowFn = time.Now
+	}
+	err := redis.Command([]interface{}{"GET", PromptCacheRedisKeyPrefix + scopeKey}, func(response resp.Value) {
+		if !response.IsNull() && response.Error() == nil {
+			lookupNow := nowFn()
+			if entry, ok := DecodePromptCacheResourceEntry(response.Bytes(), lookupNow); ok {
+				if store != nil {
+					store.Put(scopeKey, entry, lookupNow)
+				}
+				PutSharedPromptCacheResource(scopeKey, entry, lookupNow)
+				onResult(entry, true)
+				return
+			}
+		}
+		onResult(PromptCacheResourceEntry{}, false)
+	})
+	return err == nil
+}
+
+// GeminiPromptCacheCreateRequest describes a Gemini POST /cachedContents callout.
+type GeminiPromptCacheCreateRequest struct {
+	Cluster         string
+	Authority       string
+	Path            string
+	APIKey          string
+	Body            []byte
+	TimeoutMS       uint32
+	DefaultTTL      time.Duration
+	MaxResponseSize uint64
+	ScopeKey        string
+	MemoryStore     *PromptCacheResourceStore
+	Redis           PromptCacheRedisClient
+	Now             func() time.Time
+}
+
+// GeminiPromptCacheCreateResult reports the outcome of a Gemini cachedContents creation.
+type GeminiPromptCacheCreateResult struct {
+	ResourceName  string
+	ExpiresAt     time.Time
+	AuxTokens     int64
+	Status        int
+	LatencyMS     int64
+	ErrorCategory string
+	RequestAlive  bool
+}
+
+// DispatchGeminiCachedContentCreate dispatches POST /cachedContents via
+// DispatchHttpCallWithCompletion without logging credentials, headers, request
+// prefix, or response body. On a valid 2xx response it persists the resource
+// (when ScopeKey != "") BEFORE passing RequestAlive to onComplete.
+func DispatchGeminiCachedContentCreate(
+	req GeminiPromptCacheCreateRequest,
+	onComplete func(GeminiPromptCacheCreateResult),
+) error {
+	nowFn := req.Now
+	if nowFn == nil {
+		nowFn = time.Now
+	}
+	maxRespBytes := req.MaxResponseSize
+	if maxRespBytes == 0 {
+		maxRespBytes = defaultGeminiPromptCacheMaxResponseBytes
+	}
+	createHeaders := [][2]string{
+		{":method", "POST"},
+		{":path", req.Path},
+		{":authority", req.Authority},
+		{"content-type", "application/json"},
+		{"accept", "application/json"},
+		{geminiApiKeyHeader, req.APIKey},
+	}
+
+	startedAt := nowFn()
+	_, callErr := proxywasm.DispatchHttpCallWithCompletion(
+		req.Cluster,
+		createHeaders,
+		req.Body,
+		nil,
+		req.TimeoutMS,
+		func(numHeaders, bodySize, numTrailers int, requestAlive bool) {
+			elapsedMS := nowFn().Sub(startedAt).Milliseconds()
+			if elapsedMS < 0 {
+				elapsedMS = 0
+			}
+
+			respHeaders, headerErr := proxywasm.GetHttpCallResponseHeaders()
+			var respBody []byte
+			var bodyErr error
+			if bodySize > 0 && uint64(bodySize) <= maxRespBytes {
+				respBody, bodyErr = proxywasm.GetHttpCallResponseBody(0, bodySize)
+			}
+
+			status := 0
+			if headerErr == nil {
+				for _, h := range respHeaders {
+					if strings.EqualFold(h[0], ":status") {
+						if parsed, err := strconv.Atoi(strings.TrimSpace(h[1])); err == nil {
+							status = parsed
+						}
+						break
+					}
+				}
+			}
+
+			if headerErr == nil && bodyErr == nil && status >= 200 && status < 300 {
+				var created struct {
+					Name          string `json:"name"`
+					ExpireTime    string `json:"expireTime"`
+					UsageMetadata struct {
+						TotalTokenCount int64 `json:"totalTokenCount"`
+					} `json:"usageMetadata"`
+				}
+				if json.Unmarshal(respBody, &created) == nil && strings.TrimSpace(created.Name) != "" {
+					createdNow := nowFn()
+					expiresAt := createdNow.Add(req.DefaultTTL)
+					if created.ExpireTime != "" {
+						if parsedExpiry, parseErr := time.Parse(time.RFC3339Nano, created.ExpireTime); parseErr == nil {
+							expiresAt = parsedExpiry
+						}
+					}
+					resourceName := strings.TrimSpace(created.Name)
+					entry := PromptCacheResourceEntry{
+						ResourceName: resourceName,
+						ExpiresAt:    expiresAt,
+					}
+					// Always persist a successfully created supplier resource before checking
+					// whether the originating request was cancelled so subsequent requests reuse it.
+					StoreGeminiCachedContent(req.ScopeKey, entry, req.MemoryStore, req.Redis, createdNow)
+					log.Debugf("ai-proxy gemini prompt cache creation succeeded (status=%d, latency_ms=%d)", status, elapsedMS)
+					onComplete(GeminiPromptCacheCreateResult{
+						ResourceName: resourceName,
+						ExpiresAt:    expiresAt,
+						AuxTokens:    created.UsageMetadata.TotalTokenCount,
+						Status:       status,
+						LatencyMS:    elapsedMS,
+						RequestAlive: requestAlive,
+					})
+					return
+				}
+			}
+
+			errorCategory := "invalid_response_payload"
+			switch {
+			case headerErr != nil:
+				errorCategory = "response_header_error"
+			case bodyErr != nil:
+				errorCategory = "response_body_error"
+			case status < 200 || status >= 300:
+				errorCategory = "http_status_error"
+			}
+			log.Warnf("ai-proxy gemini prompt cache creation failed (status=%d, latency_ms=%d, error_category=%s), falling back to full-prompt generation", status, elapsedMS, errorCategory)
+			onComplete(GeminiPromptCacheCreateResult{
+				Status:        status,
+				LatencyMS:     elapsedMS,
+				ErrorCategory: errorCategory,
+				RequestAlive:  requestAlive,
+			})
+		},
+	)
+	if callErr != nil {
+		log.Warnf("ai-proxy gemini prompt cache dispatch failed (error_category=dispatch_error), falling back to full-prompt generation")
+		return callErr
+	}
+	return nil
 }
 
 type geminiProviderInitializer struct{}
@@ -62,12 +350,35 @@ func (g *geminiProviderInitializer) DefaultCapabilities() map[string]string {
 
 func (g *geminiProviderInitializer) CreateProvider(config ProviderConfig) (Provider, error) {
 	config.setDefaultCapabilities(g.DefaultCapabilities())
+	var promptCacheRedisLookup PromptCacheRedisClient
+	var promptCacheRedisWrite PromptCacheRedisClient
+	if config.promptCacheRedis != nil {
+		client := wrapper.NewRedisEventClient(wrapper.FQDNCluster{
+			FQDN: config.promptCacheRedis.serviceName,
+			Port: config.promptCacheRedis.servicePort,
+		}, proxywasm.DispatchRedisCallInBackground)
+		if err := client.Init(
+			config.promptCacheRedis.username,
+			config.promptCacheRedis.password,
+			config.promptCacheRedis.timeout,
+			wrapper.WithDataBase(config.promptCacheRedis.database),
+		); err != nil {
+			return nil, fmt.Errorf("failed to initialize gemini prompt cache redis client: %w", err)
+		}
+		// Request-scoped lookups use RedisClusterClient to resume the HTTP request;
+		// writes use RedisEventClient (background root context) so cancelled Q1
+		// creation responses still persist the created resource to Redis.
+		promptCacheRedisLookup = client.RedisClusterClient
+		promptCacheRedisWrite = client
+	}
 	return &geminiProvider{
 		config:       config,
 		contextCache: createContextCache(&config),
 		client: wrapper.NewClusterClient(wrapper.RouteCluster{
 			Host: geminiDomain,
 		}),
+		promptCacheRedisLookup: promptCacheRedisLookup,
+		promptCacheRedisWrite:  promptCacheRedisWrite,
 	}, nil
 }
 
@@ -75,7 +386,9 @@ type geminiProvider struct {
 	config       ProviderConfig
 	contextCache *contextCache
 
-	client wrapper.HttpClient
+	client                 wrapper.HttpClient
+	promptCacheRedisLookup PromptCacheRedisClient
+	promptCacheRedisWrite  PromptCacheRedisClient
 }
 
 func (g *geminiProvider) GetProviderType() string {
@@ -83,6 +396,12 @@ func (g *geminiProvider) GetProviderType() string {
 }
 
 func (g *geminiProvider) OnRequestHeaders(ctx wrapper.HttpContext, apiName ApiName) error {
+	if headers, err := proxywasm.GetHttpRequestHeaders(); err == nil {
+		if tenantID, principalID, ok := extractTrustedPromptCacheIdentityFromHeaders(headers); ok {
+			ctx.SetContext(ctxKeyPromptCacheTenantID, tenantID)
+			ctx.SetContext(ctxKeyPromptCachePrincipalID, principalID)
+		}
+	}
 	g.config.handleRequestHeaders(g, ctx, apiName)
 	// Delay the header processing to allow changing streaming mode in OnRequestBody
 	return nil
@@ -127,14 +446,206 @@ func (g *geminiProvider) OnRequestBody(ctx wrapper.HttpContext, apiName ApiName,
 			}
 		}
 
-		if action, err := g.processImageURL(ctx, request); err != nil {
-			return action, err
-		} else {
-			return action, replaceRequestBody(request)
-		}
-
+		return g.processImageURL(ctx, request)
 	}
-	return types.ActionContinue, replaceRequestBody(request)
+	return types.ActionContinue, replaceGeminiRequestBody(request)
+}
+
+func replaceGeminiRequestBody(body []byte) error {
+	if err := proxywasm.ReplaceHttpRequestBody(body); err != nil {
+		return fmt.Errorf("unable to replace the original request body: %v", err)
+	}
+	return nil
+}
+
+// hasAuthenticatedKeyAuthFilterState verifies that the preceding key-auth filter
+// ran on this request and sanitized all client-supplied x-modelfusion-* headers
+// by setting serviceidentity.Property to "{}". Without this FilterState marker,
+// raw x-modelfusion-* request headers cannot be trusted for cross-request sharing.
+func hasAuthenticatedKeyAuthFilterState() bool {
+	raw, err := proxywasm.GetProperty([]string{serviceidentity.Property})
+	return err == nil && string(bytes.TrimSpace(raw)) == "{}"
+}
+
+func extractTrustedPromptCacheIdentityFromHeaders(headers [][2]string) (tenantID, principalID string, ok bool) {
+	if svc, err := serviceidentity.Read(headers); err == nil && svc.TenantID != "" && svc.PrincipalID != "" {
+		return svc.TenantID, svc.QualifiedPrincipal(), true
+	}
+	if !hasAuthenticatedKeyAuthFilterState() {
+		return "", "", false
+	}
+	if bal, err := balanceidentity.Read(headers); err == nil && bal.TenantID != "" && bal.PrincipalID != "" {
+		return bal.TenantID, bal.PrincipalID, true
+	}
+	return "", "", false
+}
+
+func resolveTrustedPromptCacheIdentity(ctx wrapper.HttpContext) (tenantID, principalID string, ok bool) {
+	if ctx != nil {
+		if t := ctx.GetStringContext(ctxKeyPromptCacheTenantID, ""); t != "" {
+			if p := ctx.GetStringContext(ctxKeyPromptCachePrincipalID, ""); p != "" {
+				return t, p, true
+			}
+		}
+	}
+	headers, err := proxywasm.GetHttpRequestHeaders()
+	if err != nil {
+		return "", "", false
+	}
+	return extractTrustedPromptCacheIdentityFromHeaders(headers)
+}
+
+func (g *geminiProvider) finalizeGeminiChatRequest(ctx wrapper.HttpContext, request []byte, resumeOnSync bool) (types.Action, error) {
+	if !g.config.managedRequest && !g.config.IsOriginal() {
+		return g.applyUnmanagedGeminiPromptCache(ctx, request, resumeOnSync)
+	}
+	if err := replaceGeminiRequestBody(request); err != nil {
+		return types.ActionContinue, err
+	}
+	if resumeOnSync {
+		_ = proxywasm.ResumeHttpRequest()
+	}
+	return types.ActionContinue, nil
+}
+
+func (g *geminiProvider) applyUnmanagedGeminiPromptCache(ctx wrapper.HttpContext, request []byte, resumeOnSync bool) (types.Action, error) {
+	finishSync := func(body []byte) (types.Action, error) {
+		if err := replaceGeminiRequestBody(body); err != nil {
+			return types.ActionContinue, err
+		}
+		if resumeOnSync {
+			_ = proxywasm.ResumeHttpRequest()
+		}
+		return types.ActionContinue, nil
+	}
+
+	model := strings.TrimSpace(ctx.GetStringContext(ctxKeyFinalRequestModel, ""))
+	cap := ResolvePromptCacheCapability(PromptCacheTargetInput{
+		Supplier:   providerTypeGemini,
+		Host:       geminiDomain,
+		Model:      model,
+		WireFormat: WireGeminiGenerateContent,
+	})
+	if !cap.Supported || cap.Mechanism != PromptCacheIndependentResource {
+		return finishSync(request)
+	}
+	split, ok, err := ExtractGeminiCacheablePrefix(request, cap)
+	if err != nil || !ok {
+		return finishSync(request)
+	}
+
+	// Preserve pre-replacement logical input token estimate for downstream metering/TPM.
+	if tokens, countErr := tokenestimate.Count(cap.Model, tokenestimate.RequestText(request)); countErr == nil && tokens > 0 {
+		_ = streamusage.PublishLogicalInput(tokens)
+	}
+
+	apiKey := strings.TrimSpace(g.config.GetApiTokenInUse(ctx))
+	if apiKey == "" {
+		apiKey = strings.TrimSpace(g.config.GetOrSetTokenWithContext(ctx))
+	}
+	apiVersion := strings.Trim(g.config.apiVersion, "/")
+	if apiVersion == "" {
+		apiVersion = geminiDefaultApiVersion
+	}
+	endpoint := geminiDomain
+	if apiVersion != geminiDefaultApiVersion {
+		endpoint = geminiDomain + "/" + apiVersion
+	}
+
+	var scopeKey string
+	if tenantID, principalID, hasIdentity := resolveTrustedPromptCacheIdentity(ctx); hasIdentity {
+		scopeKey = BuildGeminiPromptCacheScopeKey(GeminiPromptCacheScope{
+			TenantID:     tenantID,
+			PrincipalID:  principalID,
+			Account:      GeminiPromptCacheAccountKey("", "", apiKey),
+			Endpoint:     endpoint,
+			Model:        model,
+			PrefixDigest: split.PrefixDigest,
+		})
+	}
+
+	now := unmanagedGeminiPromptCacheNow()
+	if scopeKey != "" {
+		if entry, hit := LookupGeminiCachedContentSync(scopeKey, globalUnmanagedGeminiPromptCache, now); hit {
+			if cachedBody, buildErr := BuildGeminiCachedGenerateBody(split, entry.ResourceName); buildErr == nil && len(cachedBody) > 0 {
+				return finishSync(cachedBody)
+			}
+		}
+	}
+
+	if g.client == nil {
+		return finishSync(request)
+	}
+
+	redisLookup := g.promptCacheRedisLookup
+	redisWrite := g.promptCacheRedisWrite
+
+	createPath := fmt.Sprintf("/%s/cachedContents", apiVersion)
+	timeout := g.config.timeout
+	if timeout == 0 {
+		timeout = 30000
+	}
+	clusterName := g.client.ClusterName()
+
+	dispatchCreate := func() bool {
+		callErr := DispatchGeminiCachedContentCreate(
+			GeminiPromptCacheCreateRequest{
+				Cluster:         clusterName,
+				Authority:       geminiDomain,
+				Path:            createPath,
+				APIKey:          apiKey,
+				Body:            split.CreateBody,
+				TimeoutMS:       timeout,
+				DefaultTTL:      cap.DefaultTTL,
+				MaxResponseSize: defaultGeminiPromptCacheMaxResponseBytes,
+				ScopeKey:        scopeKey,
+				MemoryStore:     globalUnmanagedGeminiPromptCache,
+				Redis:           redisWrite,
+				Now:             unmanagedGeminiPromptCacheNow,
+			},
+			func(res GeminiPromptCacheCreateResult) {
+				// StoreGeminiCachedContent has already persisted the resource (if scopeKey != "").
+				// Never touch the HTTP request or resume if Q1 was cancelled while creation was in flight.
+				if !res.RequestAlive {
+					return
+				}
+				defer func() {
+					_ = proxywasm.ResumeHttpRequest()
+				}()
+				if res.ResourceName != "" {
+					if cachedBody, buildErr := BuildGeminiCachedGenerateBody(split, res.ResourceName); buildErr == nil && len(cachedBody) > 0 {
+						_ = replaceGeminiRequestBody(cachedBody)
+						return
+					}
+				}
+				_ = replaceGeminiRequestBody(request)
+			},
+		)
+		return callErr == nil
+	}
+
+	if scopeKey != "" && redisLookup != nil {
+		if LookupGeminiCachedContentRedis(scopeKey, globalUnmanagedGeminiPromptCache, redisLookup, unmanagedGeminiPromptCacheNow, func(entry PromptCacheResourceEntry, hit bool) {
+			if hit {
+				if cachedBody, buildErr := BuildGeminiCachedGenerateBody(split, entry.ResourceName); buildErr == nil && len(cachedBody) > 0 {
+					_ = replaceGeminiRequestBody(cachedBody)
+					_ = proxywasm.ResumeHttpRequest()
+					return
+				}
+			}
+			if !dispatchCreate() {
+				_ = replaceGeminiRequestBody(request)
+				_ = proxywasm.ResumeHttpRequest()
+			}
+		}) {
+			return types.ActionPause, nil
+		}
+	}
+
+	if !dispatchCreate() {
+		return finishSync(request)
+	}
+	return types.ActionPause, nil
 }
 
 func (g *geminiProvider) TransformRequestBodyHeaders(ctx wrapper.HttpContext, apiName ApiName, body []byte, headers http.Header) ([]byte, error) {
@@ -508,23 +1019,17 @@ func (g *geminiProvider) processImageURL(ctx wrapper.HttpContext, body []byte) (
 	}
 	var totalImages int
 	if totalImages = g.countImageUrl(request); totalImages == 0 {
-		// there are no images return directly
-		return types.ActionContinue, replaceRequestBody(body)
+		return g.finalizeGeminiChatRequest(ctx, body, false)
 	}
 
-	if err := g.processImageURLWithCallback(ctx, body, totalImages, func(body []byte, err error) {
-		defer func() {
-			_ = proxywasm.ResumeHttpRequest()
-		}()
-
+	if err := g.processImageURLWithCallback(ctx, body, totalImages, func(updatedBody []byte, err error) {
 		if err != nil {
 			log.Errorf("failed to get image while handle multi modal: %v", err)
 			util.ErrorHandler("ai-proxy.gemini.fetch_image_failed", err)
 			return
 		}
-		// replace the request
-		if err := replaceRequestBody(body); err != nil {
-			util.ErrorHandler("ai-proxy.gemini.replace_request_body_failed", err)
+		if _, finalizeErr := g.finalizeGeminiChatRequest(ctx, updatedBody, true); finalizeErr != nil {
+			util.ErrorHandler("ai-proxy.gemini.replace_request_body_failed", finalizeErr)
 		}
 	}); err != nil {
 		return types.ActionContinue, err
@@ -554,6 +1059,7 @@ func (g *geminiProvider) processImageURLWithCallback(ctx wrapper.HttpContext, bo
 						callbackErr = append(callbackErr, err)
 					} else {
 						*p.InlineData = *gid
+						log.Debugf("[gemini] fetched external image %d/%d", totalImages-pending+1, totalImages)
 					}
 
 					pending -= 1

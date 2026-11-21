@@ -78,6 +78,15 @@ func TestN02N03NormalizeProviderCacheWritesAndTTL(t *testing.T) {
 	require.True(t, hasManagedCacheControl(gjson.Parse(`{"input":[{"role":"user","content":[{"type":"input_text","text":"ctx","cache_control":{"type":"ephemeral"}}]}]}`), managedProtocolResponses))
 	require.True(t, hasManagedCacheControl(gjson.Parse(`{"input":[{"role":"user","content":"ctx","cache_control":{"type":"ephemeral"}}]}`), managedProtocolResponses))
 	require.False(t, hasManagedCacheControl(gjson.Parse(`{"input":"cache_control","tools":[{"type":"function","name":"f","parameters":{"properties":{"cache_control":{"type":"ephemeral"}}}}]}`), managedProtocolResponses))
+	require.True(t, hasManagedCacheControl(gjson.Parse(`{"cachedContent":"cachedContents/gemini-1","contents":[{"role":"user","parts":[{"text":"hi"}]}]}`), managedProtocolChat))
+	require.False(t, hasManagedCacheControl(gjson.Parse(`{"cachedContent":"   ","contents":[{"role":"user","parts":[{"text":"hi"}]}]}`), managedProtocolChat))
+	require.True(t, hasManagedCacheControl(gjson.Parse(`{"messages":[{"role":"system","content":[{"type":"text","text":"doc","prompt_cache_breakpoint":{"mode":"explicit"}}]}]}`), managedProtocolChat))
+	require.True(t, hasManagedCacheControl(gjson.Parse(`{"messages":[{"role":"system","content":"doc","prompt_cache_breakpoint":{"mode":"explicit","ttl":"12h"}}]}`), managedProtocolChat))
+	require.False(t, hasManagedCacheControl(gjson.Parse(`{"messages":[{"role":"user","content":"prompt_cache_breakpoint"}]}`), managedProtocolChat))
+	require.False(t, hasManagedCacheControl(gjson.Parse(`{"tools":[{"function":{"parameters":{"properties":{"prompt_cache_breakpoint":{"mode":"explicit"}}}}}]}`), managedProtocolChat))
+	require.True(t, hasManagedCacheControl(gjson.Parse(`{"input":[{"role":"developer","content":[{"type":"input_text","text":"doc","prompt_cache_breakpoint":{"mode":"explicit","ttl":"30m"}}]}]}`), managedProtocolResponses))
+	require.True(t, hasManagedCacheControl(gjson.Parse(`{"input":[{"role":"developer","content":"doc","prompt_cache_breakpoint":{"mode":"explicit"}}]}`), managedProtocolResponses))
+	require.False(t, hasManagedCacheControl(gjson.Parse(`{"input":"prompt_cache_breakpoint","tools":[{"type":"function","name":"f","parameters":{"properties":{"prompt_cache_breakpoint":{"mode":"explicit"}}}}]}`), managedProtocolResponses))
 }
 
 func TestCacheWriteWithoutReadCounter(t *testing.T) {
@@ -775,5 +784,74 @@ func TestAllSuppliersNormalizeThinkingModeAndImplicitCacheAcrossRouterAndHTTPCal
 				}
 			}
 		}
+	}
+}
+
+func TestManagedMetering_OpenAIExplicitBreakpointCacheReadMode(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		protocol       string
+		upstreamPath   string
+		publicBody     string
+		upstreamReply  string
+	}{
+		{
+			name:          "chat_completions_prompt_cache_breakpoint",
+			protocol:      managedProtocolChat,
+			upstreamPath:  "/v1/chat/completions",
+			publicBody:    `{"model":"public-model","messages":[{"role":"system","content":[{"type":"text","text":"stable context","prompt_cache_breakpoint":{"mode":"explicit"}}]},{"role":"user","content":"Q1"}]}`,
+			upstreamReply: `{"id":"chatcmpl-1","object":"chat.completion","model":"gpt-5.6","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":2000,"completion_tokens":50,"total_tokens":2050,"prompt_tokens_details":{"cached_tokens":1700}}}`,
+		},
+		{
+			name:          "responses_prompt_cache_breakpoint",
+			protocol:      managedProtocolResponses,
+			upstreamPath:  "/v1/responses",
+			publicBody:    `{"model":"public-model","input":[{"role":"developer","content":[{"type":"input_text","text":"stable context","prompt_cache_breakpoint":{"mode":"explicit","ttl":"30m"}}]},{"role":"user","content":"Q1"}]}`,
+			upstreamReply: `{"id":"resp_1","object":"response","status":"completed","model":"gpt-5.6","output":[{"id":"msg_1","type":"message","role":"assistant","status":"completed","content":[{"type":"output_text","text":"ok","annotations":[]}]}],"usage":{"input_tokens":2000,"output_tokens":50,"total_tokens":2050,"input_tokens_details":{"cached_tokens":1700}}}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := managedConfigFixture()
+			fixture["provider"] = json.RawMessage(`{"type":"openai","apiTokens":["controlled-upstream-key"]}`)
+			release := fixture["_modelfusion_execution"].(managedRelease)
+			release.Descriptor.UpstreamModel = "gpt-5.6"
+			release.Descriptor.AdapterRef = "ai-proxy.native-text.v1:" + tc.protocol + ":" + tc.protocol
+			release.Descriptor.Transport.PathAdapterRef = release.Descriptor.AdapterRef
+			release.Descriptor.Transport.Host = "api.openai.com"
+			release.Descriptor.Transport.SNI = "api.openai.com"
+			descRaw, err := json.Marshal(release.Descriptor)
+			require.NoError(t, err)
+			release.Descriptor.DescriptorDigest, err = managedDescriptorDigest(descRaw)
+			require.NoError(t, err)
+			fixture["_modelfusion_execution"] = release
+
+			settings := fixture["managed_execution"].(managedSettings)
+			settings.Authority = "api.openai.com"
+			settings.InputProtocol = tc.protocol
+			settings.UpstreamProtocol = tc.protocol
+			settings.UpstreamPath = tc.upstreamPath
+			fixture["managed_execution"] = settings
+			fixture["protocol_mode"] = "auto"
+
+			h := newManagedHost(t, fixture)
+			mappedBody := bytes.Replace([]byte(tc.publicBody), []byte(`"public-model"`), []byte(`"gpt-5.6"`), 1)
+			h.start(t, []byte(tc.publicBody), mappedBody)
+			h.response(t, [][2]string{{":status", "200"}, {"content-type", "application/json"}}, []byte(tc.upstreamReply))
+
+			state := h.ctx.GetContext(managedExecutionContextKey).(*managedExecutionState)
+			require.Equal(t, managedCacheExplicit, state.cacheMode)
+			require.NotNil(t, state.lastAttempt)
+			require.NotNil(t, state.lastDelivery)
+			for _, fact := range []executionfacts.Envelope{state.lastAttempt.Envelope(), state.lastDelivery.Envelope()} {
+				require.Equal(t, "reported", fact.Usage.Status)
+				require.Equal(t, "2000", fact.Usage.Quantities["input"])
+				require.Equal(t, "50", fact.Usage.Quantities["output"])
+				require.Equal(t, "1700", fact.Usage.Quantities["cache_hit"])
+				require.Equal(t, "300", fact.Usage.Quantities["cache_miss"])
+				require.Equal(t, string(managedCacheExplicit), fact.Usage.Quantities["cache_read_mode"])
+				require.NotContains(t, fact.Usage.Quantities, "cache_write_inapplicable")
+			}
+			h.host.CompleteHttpContext(h.id)
+		})
 	}
 }

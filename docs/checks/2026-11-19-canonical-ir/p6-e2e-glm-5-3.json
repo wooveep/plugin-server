@@ -1,0 +1,3258 @@
+{
+  "schema_version": "ai-agent-multiturn-audit.v1",
+  "started_at": "2026-11-19T15:14:42.195283Z",
+  "finished_at": "2026-11-19T15:14:55.579860Z",
+  "target": {
+    "base_url": "http://192.168.29.200:80",
+    "host_header": "api.ai.lc.wooveep.com",
+    "api_key_redacted": "<REDACTED>",
+    "ssh_target": "root@192.168.29.200",
+    "namespace": "higress-system",
+    "client_profile": "generic",
+    "client_profiles": [
+      "generic"
+    ],
+    "context_target_bytes": 0,
+    "request_timeout_sec": 180.0,
+    "concurrency": 2,
+    "repeat": 1,
+    "include_negative_contracts": false,
+    "strict_copilot_reasoning_summary": false,
+    "expected_upstream_paths": {},
+    "discovered_models": [],
+    "tested_models": [
+      "cir-glm-5-3"
+    ],
+    "extra_probe_models": [],
+    "protocols": [
+      "chat",
+      "responses",
+      "messages"
+    ],
+    "stream_modes": [
+      "stream",
+      "nonstream"
+    ],
+    "turns_per_session": 2,
+    "include_thinking_variant": false
+  },
+  "token_budget": {
+    "hard_ceiling_tokens": 80000000,
+    "run_budget_tokens": 60000000,
+    "effective_ceiling_tokens": 60000000,
+    "requests_executed": 12,
+    "reported_input_tokens": 86825,
+    "reported_output_tokens": 675,
+    "reported_total_tokens": 87500,
+    "reported_cached_tokens": 61952,
+    "reported_reasoning_tokens": 168,
+    "estimated_fallback_tokens": 0,
+    "cumulative_effective_tokens": 87500,
+    "remaining_tokens": 59912500,
+    "within_hard_ceiling": true
+  },
+  "aborted_reason": null,
+  "summary": {
+    "total_sessions": 6,
+    "passed_sessions": 6,
+    "failed_sessions": 0,
+    "negative_contracts_total": 0,
+    "negative_contracts_passed": 0,
+    "negative_contracts_failed": 0,
+    "client_retry_risk_count": 0,
+    "error_type_counts": {},
+    "by_client_profile": {
+      "generic": {
+        "total_sessions": 6,
+        "passed_sessions": 6,
+        "failed_sessions": 0,
+        "client_retry_risk_count": 0,
+        "anomaly_counts": {},
+        "warning_counts": {},
+        "error_type_counts": {}
+      }
+    },
+    "gateway_correlated_anomalies_count": 0,
+    "wasm_critical_log_count": 0,
+    "lds_update_rejected_delta": 0,
+    "rds_update_rejected_delta": 0
+  },
+  "extra_model_access_probes": [],
+  "negative_contracts": [],
+  "gateway_findings": [],
+  "sessions": [
+    {
+      "session_id": "cir-glm-5-3:chat:stream",
+      "client_profile": "generic",
+      "model": "cir-glm-5-3",
+      "protocol": "chat",
+      "stream": true,
+      "reasoning_variant": false,
+      "turns_requested": 2,
+      "turns_completed": 2,
+      "passed": true,
+      "max_input_tokens_in_turn": 7683,
+      "max_cached_tokens_in_turn": 6656,
+      "prompt_cache_observed": true,
+      "total_tool_calls": 2,
+      "anomalies": [],
+      "warnings": [],
+      "turns": [
+        {
+          "turn": 1,
+          "http_status": 200,
+          "request_id": "d0c5f333-b06a-4d80-9e90-c71773260172",
+          "response_id": "",
+          "content_type": "text/event-stream",
+          "latency_ms": 1101.86,
+          "first_byte_ms": 1096.95,
+          "request_bytes": 27574,
+          "response_bytes": 9091,
+          "sse_event_count": 32,
+          "saw_terminal": true,
+          "stop_reason": "tool_calls",
+          "response_model": "cir-glm-5-3",
+          "text_chars": 0,
+          "text_preview": "",
+          "reasoning_chars": 76,
+          "reasoning_summary_chars": 0,
+          "tool_calls": [
+            {
+              "call_id": "call_pf_94df0c809ea587fbd0cd7c1c93b6175b",
+              "name": "read_file",
+              "json_valid": true,
+              "error": null,
+              "arguments_preview": "{\"path\": \"plugins/wasm-go/extensions/ai-proxy/managed_native_stream.go\", \"start_line\": 117, \"end_line\": 194}"
+            }
+          ],
+          "input_tokens": 6763,
+          "output_tokens": 56,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 18,
+          "effective_tokens": 6819,
+          "message_start_usage": null,
+          "message_delta_usage": null,
+          "error_frames": [],
+          "error_type": "",
+          "error_code": "",
+          "x_should_retry": "",
+          "would_client_retry": false,
+          "anomalies": [],
+          "warnings": [],
+          "error_body_preview": "",
+          "gateway_correlation": {
+            "found": true,
+            "call_id": "d0c5f333-b06a-4d80-9e90-c71773260172",
+            "release_id": "01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48",
+            "fact_gap": false,
+            "rejected": false,
+            "attempt_count": 1,
+            "response_code": "200",
+            "response_code_details": "via_upstream",
+            "response_flags": "-",
+            "route_name": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-chat",
+            "upstream_path": "/compatible-mode/v1/chat/completions",
+            "chat_round": 1,
+            "ai_log_input_token": "<REDACTED>",
+            "ai_log_output_token": "<REDACTED>",
+            "ai_log_cached_tokens": 0,
+            "ai_log_provider_usage": null,
+            "db_observations": [
+              {
+                "observation_id": "01a1f45f-d971-77e3-bb83-79c3743d2614",
+                "producer_role": "router_observer",
+                "kind": "upstream_attempt",
+                "state": "accepted",
+                "call_id": "d0c5f333-b06a-4d80-9e90-c71773260172",
+                "http_status": 200,
+                "body_complete": true,
+                "execution_result": "succeeded",
+                "delivery_state": null,
+                "usage_source": "provider",
+                "usage_status": "reported",
+                "usage_quantities": {
+                  "input": "6763",
+                  "output": "56",
+                  "cache_hit": "0",
+                  "cache_miss": "6763",
+                  "thinking_mode": "1",
+                  "cache_read_mode": "0",
+                  "reasoning_tokens": "18",
+                  "cache_write_inapplicable": "1"
+                },
+                "evidence_refs": [
+                  "router:df0f90d1-730c-47d5-9f6c-d916f2ea652d:upstream-response",
+                  "bailian-request:ca40de3f-75a7-9712-b159-c8fe27b96e79",
+                  "bailian-attempt:df0f90d1-730c-47d5-9f6c-d916f2ea652d",
+                  "bailian-cache:implicit",
+                  "response-body:sha256:39414c332cb7774b4490ebe798ce549a27aa1cec0d3c2c7089a28561ae5ddbe3"
+                ]
+              },
+              {
+                "observation_id": "01a1f45f-d985-7fa1-9f84-eed154a0f814",
+                "producer_role": "ai_proxy",
+                "kind": "call_delivery",
+                "state": "accepted",
+                "call_id": "d0c5f333-b06a-4d80-9e90-c71773260172",
+                "http_status": null,
+                "body_complete": null,
+                "execution_result": null,
+                "delivery_state": "succeeded",
+                "usage_source": "provider",
+                "usage_status": "reported",
+                "usage_quantities": {
+                  "input": "6763",
+                  "output": "56",
+                  "cache_hit": "0",
+                  "cache_miss": "6763",
+                  "thinking_mode": "1",
+                  "cache_read_mode": "0",
+                  "reasoning_tokens": "18",
+                  "cache_write_inapplicable": "1"
+                },
+                "evidence_refs": [
+                  "router:df0f90d1-730c-47d5-9f6c-d916f2ea652d:upstream-response",
+                  "bailian-request:ca40de3f-75a7-9712-b159-c8fe27b96e79",
+                  "bailian-attempt:df0f90d1-730c-47d5-9f6c-d916f2ea652d",
+                  "bailian-cache:implicit",
+                  "response-body:sha256:39414c332cb7774b4490ebe798ce549a27aa1cec0d3c2c7089a28561ae5ddbe3"
+                ]
+              }
+            ],
+            "gateway_anomalies": []
+          }
+        },
+        {
+          "turn": 2,
+          "http_status": 200,
+          "request_id": "0f8410f5-88b5-439e-b57f-40fd5b7d3bba",
+          "response_id": "",
+          "content_type": "text/event-stream",
+          "latency_ms": 1341.21,
+          "first_byte_ms": 1341.21,
+          "request_bytes": 32018,
+          "response_bytes": 7455,
+          "sse_event_count": 27,
+          "saw_terminal": true,
+          "stop_reason": "tool_calls",
+          "response_model": "cir-glm-5-3",
+          "text_chars": 0,
+          "text_preview": "",
+          "reasoning_chars": 98,
+          "reasoning_summary_chars": 0,
+          "tool_calls": [
+            {
+              "call_id": "call_pf_e2a6d4c1c7f13af545ad7b120bed88ea",
+              "name": "search_code",
+              "json_valid": true,
+              "error": null,
+              "arguments_preview": "{\"pattern\": \"managedMessagesStream\", \"directory\": \"plugins/wasm-go/extensions/ai-proxy\"}"
+            }
+          ],
+          "input_tokens": 7683,
+          "output_tokens": 49,
+          "cached_tokens": 6656,
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 23,
+          "effective_tokens": 7732,
+          "message_start_usage": null,
+          "message_delta_usage": null,
+          "error_frames": [],
+          "error_type": "",
+          "error_code": "",
+          "x_should_retry": "",
+          "would_client_retry": false,
+          "anomalies": [],
+          "warnings": [],
+          "error_body_preview": "",
+          "gateway_correlation": {
+            "found": true,
+            "call_id": "0f8410f5-88b5-439e-b57f-40fd5b7d3bba",
+            "release_id": "01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48",
+            "fact_gap": false,
+            "rejected": false,
+            "attempt_count": 1,
+            "response_code": "200",
+            "response_code_details": "via_upstream",
+            "response_flags": "-",
+            "route_name": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-chat",
+            "upstream_path": "/compatible-mode/v1/chat/completions",
+            "chat_round": 2,
+            "ai_log_input_token": "<REDACTED>",
+            "ai_log_output_token": "<REDACTED>",
+            "ai_log_cached_tokens": 6656,
+            "ai_log_provider_usage": null,
+            "db_observations": [
+              {
+                "observation_id": "01a1f45f-e192-7801-ba40-025fe1769178",
+                "producer_role": "router_observer",
+                "kind": "upstream_attempt",
+                "state": "accepted",
+                "call_id": "0f8410f5-88b5-439e-b57f-40fd5b7d3bba",
+                "http_status": 200,
+                "body_complete": true,
+                "execution_result": "succeeded",
+                "delivery_state": null,
+                "usage_source": "provider",
+                "usage_status": "reported",
+                "usage_quantities": {
+                  "input": "7683",
+                  "output": "49",
+                  "cache_hit": "6656",
+                  "cache_miss": "1027",
+                  "thinking_mode": "1",
+                  "cache_read_mode": "0",
+                  "reasoning_tokens": "23",
+                  "cache_write_inapplicable": "1"
+                },
+                "evidence_refs": [
+                  "router:6e6fdfe8-8290-499c-a610-450eb1fe5f42:upstream-response",
+                  "bailian-request:c3a38138-6b2d-9852-b626-7f698d92e49a",
+                  "bailian-attempt:6e6fdfe8-8290-499c-a610-450eb1fe5f42",
+                  "bailian-cache:implicit",
+                  "response-body:sha256:5665ee22535792801a543a0e5389e59f4c86b3d35140554341f9ad39be54f868"
+                ]
+              },
+              {
+                "observation_id": "01a1f45f-e19f-7231-8f36-ecd74617fff1",
+                "producer_role": "ai_proxy",
+                "kind": "call_delivery",
+                "state": "accepted",
+                "call_id": "0f8410f5-88b5-439e-b57f-40fd5b7d3bba",
+                "http_status": null,
+                "body_complete": null,
+                "execution_result": null,
+                "delivery_state": "succeeded",
+                "usage_source": "provider",
+                "usage_status": "reported",
+                "usage_quantities": {
+                  "input": "7683",
+                  "output": "49",
+                  "cache_hit": "6656",
+                  "cache_miss": "1027",
+                  "thinking_mode": "1",
+                  "cache_read_mode": "0",
+                  "reasoning_tokens": "23",
+                  "cache_write_inapplicable": "1"
+                },
+                "evidence_refs": [
+                  "router:6e6fdfe8-8290-499c-a610-450eb1fe5f42:upstream-response",
+                  "bailian-request:c3a38138-6b2d-9852-b626-7f698d92e49a",
+                  "bailian-attempt:6e6fdfe8-8290-499c-a610-450eb1fe5f42",
+                  "bailian-cache:implicit",
+                  "response-body:sha256:5665ee22535792801a543a0e5389e59f4c86b3d35140554341f9ad39be54f868"
+                ]
+              }
+            ],
+            "gateway_anomalies": []
+          }
+        }
+      ]
+    },
+    {
+      "session_id": "cir-glm-5-3:chat:nonstream",
+      "client_profile": "generic",
+      "model": "cir-glm-5-3",
+      "protocol": "chat",
+      "stream": false,
+      "reasoning_variant": false,
+      "turns_requested": 2,
+      "turns_completed": 2,
+      "passed": true,
+      "max_input_tokens_in_turn": 7683,
+      "max_cached_tokens_in_turn": 7680,
+      "prompt_cache_observed": true,
+      "total_tool_calls": 2,
+      "anomalies": [],
+      "warnings": [],
+      "turns": [
+        {
+          "turn": 1,
+          "http_status": 200,
+          "request_id": "50b7f9eb-aa17-4ee8-bf58-de6f57e0aa71",
+          "response_id": "",
+          "content_type": "application/json",
+          "latency_ms": 1140.54,
+          "first_byte_ms": 1140.54,
+          "request_bytes": 27535,
+          "response_bytes": 756,
+          "sse_event_count": 0,
+          "saw_terminal": true,
+          "stop_reason": "tool_calls",
+          "response_model": "cir-glm-5-3",
+          "text_chars": 0,
+          "text_preview": "",
+          "reasoning_chars": 84,
+          "reasoning_summary_chars": 0,
+          "tool_calls": [
+            {
+              "call_id": "call_pf_038c0aadb5e2f530d076eed7626854a7",
+              "name": "read_file",
+              "json_valid": true,
+              "error": null,
+              "arguments_preview": "{\"path\": \"plugins/wasm-go/extensions/ai-proxy/managed_native_stream.go\", \"start_line\": 117, \"end_line\": 194}"
+            }
+          ],
+          "input_tokens": 6763,
+          "output_tokens": 57,
+          "cached_tokens": 6656,
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 19,
+          "effective_tokens": 6820,
+          "message_start_usage": null,
+          "message_delta_usage": null,
+          "error_frames": [],
+          "error_type": "",
+          "error_code": "",
+          "x_should_retry": "",
+          "would_client_retry": false,
+          "anomalies": [],
+          "warnings": [],
+          "error_body_preview": "",
+          "gateway_correlation": {
+            "found": true,
+            "call_id": "50b7f9eb-aa17-4ee8-bf58-de6f57e0aa71",
+            "release_id": "01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48",
+            "fact_gap": false,
+            "rejected": false,
+            "attempt_count": 1,
+            "response_code": "200",
+            "response_code_details": "via_upstream",
+            "response_flags": "-",
+            "route_name": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-chat",
+            "upstream_path": "/compatible-mode/v1/chat/completions",
+            "chat_round": 1,
+            "ai_log_input_token": "<REDACTED>",
+            "ai_log_output_token": "<REDACTED>",
+            "ai_log_cached_tokens": 6656,
+            "ai_log_provider_usage": null,
+            "db_observations": [
+              {
+                "observation_id": "01a1f45f-dbe5-7bc1-bdc9-e6aa6117df77",
+                "producer_role": "router_observer",
+                "kind": "upstream_attempt",
+                "state": "accepted",
+                "call_id": "50b7f9eb-aa17-4ee8-bf58-de6f57e0aa71",
+                "http_status": 200,
+                "body_complete": true,
+                "execution_result": "succeeded",
+                "delivery_state": null,
+                "usage_source": "provider",
+                "usage_status": "reported",
+                "usage_quantities": {
+                  "input": "6763",
+                  "output": "57",
+                  "cache_hit": "6656",
+                  "cache_miss": "107",
+                  "thinking_mode": "1",
+                  "cache_read_mode": "0",
+                  "reasoning_tokens": "19",
+                  "cache_write_inapplicable": "1"
+                },
+                "evidence_refs": [
+                  "router:3511af15-b7a4-4aa8-a998-62c0b9446e3d:status:200",
+                  "bailian-request:0e62b084-157f-9f19-a222-599cd321f793",
+                  "bailian-attempt:3511af15-b7a4-4aa8-a998-62c0b9446e3d",
+                  "bailian-cache:implicit",
+                  "response-body:sha256:9315fbb1fe791c6fc6d0bf9cb63f927e07c8320086b48d7fd3ae2b07c8638d58"
+                ]
+              },
+              {
+                "observation_id": "01a1f45f-dbfc-7813-8eb7-7ff381de96f9",
+                "producer_role": "ai_proxy",
+                "kind": "call_delivery",
+                "state": "accepted",
+                "call_id": "50b7f9eb-aa17-4ee8-bf58-de6f57e0aa71",
+                "http_status": null,
+                "body_complete": null,
+                "execution_result": null,
+                "delivery_state": "succeeded",
+                "usage_source": "provider",
+                "usage_status": "reported",
+                "usage_quantities": {
+                  "input": "6763",
+                  "output": "57",
+                  "cache_hit": "6656",
+                  "cache_miss": "107",
+                  "thinking_mode": "1",
+                  "cache_read_mode": "0",
+                  "reasoning_tokens": "19",
+                  "cache_write_inapplicable": "1"
+                },
+                "evidence_refs": [
+                  "router:3511af15-b7a4-4aa8-a998-62c0b9446e3d:status:200",
+                  "bailian-request:0e62b084-157f-9f19-a222-599cd321f793",
+                  "bailian-attempt:3511af15-b7a4-4aa8-a998-62c0b9446e3d",
+                  "bailian-cache:implicit",
+                  "response-body:sha256:9315fbb1fe791c6fc6d0bf9cb63f927e07c8320086b48d7fd3ae2b07c8638d58"
+                ]
+              }
+            ],
+            "gateway_anomalies": []
+          }
+        },
+        {
+          "turn": 2,
+          "http_status": 200,
+          "request_id": "343d13dd-65bd-42ce-974a-85219bfd468c",
+          "response_id": "",
+          "content_type": "application/json",
+          "latency_ms": 899.46,
+          "first_byte_ms": 899.46,
+          "request_bytes": 31979,
+          "response_bytes": 752,
+          "sse_event_count": 0,
+          "saw_terminal": true,
+          "stop_reason": "tool_calls",
+          "response_model": "cir-glm-5-3",
+          "text_chars": 0,
+          "text_preview": "",
+          "reasoning_chars": 98,
+          "reasoning_summary_chars": 0,
+          "tool_calls": [
+            {
+              "call_id": "call_pf_007aa31270fe90aa88086d4f640dcae9",
+              "name": "search_code",
+              "json_valid": true,
+              "error": null,
+              "arguments_preview": "{\"pattern\": \"managedMessagesStream\", \"directory\": \"plugins/wasm-go/extensions/ai-proxy\"}"
+            }
+          ],
+          "input_tokens": 7683,
+          "output_tokens": 49,
+          "cached_tokens": 7680,
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 23,
+          "effective_tokens": 7732,
+          "message_start_usage": null,
+          "message_delta_usage": null,
+          "error_frames": [],
+          "error_type": "",
+          "error_code": "",
+          "x_should_retry": "",
+          "would_client_retry": false,
+          "anomalies": [],
+          "warnings": [],
+          "error_body_preview": "",
+          "gateway_correlation": {
+            "found": true,
+            "call_id": "343d13dd-65bd-42ce-974a-85219bfd468c",
+            "release_id": "01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48",
+            "fact_gap": false,
+            "rejected": false,
+            "attempt_count": 1,
+            "response_code": "200",
+            "response_code_details": "via_upstream",
+            "response_flags": "-",
+            "route_name": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-chat",
+            "upstream_path": "/compatible-mode/v1/chat/completions",
+            "chat_round": 2,
+            "ai_log_input_token": "<REDACTED>",
+            "ai_log_output_token": "<REDACTED>",
+            "ai_log_cached_tokens": 7680,
+            "ai_log_provider_usage": null,
+            "db_observations": [
+              {
+                "observation_id": "01a1f45f-df1e-78a2-bb40-c707e3452bbd",
+                "producer_role": "router_observer",
+                "kind": "upstream_attempt",
+                "state": "accepted",
+                "call_id": "343d13dd-65bd-42ce-974a-85219bfd468c",
+                "http_status": 200,
+                "body_complete": true,
+                "execution_result": "succeeded",
+                "delivery_state": null,
+                "usage_source": "provider",
+                "usage_status": "reported",
+                "usage_quantities": {
+                  "input": "7683",
+                  "output": "49",
+                  "cache_hit": "7680",
+                  "cache_miss": "3",
+                  "thinking_mode": "1",
+                  "cache_read_mode": "0",
+                  "reasoning_tokens": "23",
+                  "cache_write_inapplicable": "1"
+                },
+                "evidence_refs": [
+                  "router:933ba533-3f39-4262-a9aa-050652bf86c7:status:200",
+                  "bailian-request:06ee9d77-d80b-97dd-aa8a-79b7d15dcc40",
+                  "bailian-attempt:933ba533-3f39-4262-a9aa-050652bf86c7",
+                  "bailian-cache:implicit",
+                  "response-body:sha256:fa9cdc9fd076d8a87250f495aea39cb113b8c5ad75b565589d87b942861c2f37"
+                ]
+              },
+              {
+                "observation_id": "01a1f45f-df48-7982-abe5-c9f36f818b55",
+                "producer_role": "ai_proxy",
+                "kind": "call_delivery",
+                "state": "accepted",
+                "call_id": "343d13dd-65bd-42ce-974a-85219bfd468c",
+                "http_status": null,
+                "body_complete": null,
+                "execution_result": null,
+                "delivery_state": "succeeded",
+                "usage_source": "provider",
+                "usage_status": "reported",
+                "usage_quantities": {
+                  "input": "7683",
+                  "output": "49",
+                  "cache_hit": "7680",
+                  "cache_miss": "3",
+                  "thinking_mode": "1",
+                  "cache_read_mode": "0",
+                  "reasoning_tokens": "23",
+                  "cache_write_inapplicable": "1"
+                },
+                "evidence_refs": [
+                  "router:933ba533-3f39-4262-a9aa-050652bf86c7:status:200",
+                  "bailian-request:06ee9d77-d80b-97dd-aa8a-79b7d15dcc40",
+                  "bailian-attempt:933ba533-3f39-4262-a9aa-050652bf86c7",
+                  "bailian-cache:implicit",
+                  "response-body:sha256:fa9cdc9fd076d8a87250f495aea39cb113b8c5ad75b565589d87b942861c2f37"
+                ]
+              }
+            ],
+            "gateway_anomalies": []
+          }
+        }
+      ]
+    },
+    {
+      "session_id": "cir-glm-5-3:responses:stream",
+      "client_profile": "generic",
+      "model": "cir-glm-5-3",
+      "protocol": "responses",
+      "stream": true,
+      "reasoning_variant": false,
+      "turns_requested": 2,
+      "turns_completed": 2,
+      "passed": true,
+      "max_input_tokens_in_turn": 7731,
+      "max_cached_tokens_in_turn": 6656,
+      "prompt_cache_observed": true,
+      "total_tool_calls": 2,
+      "anomalies": [],
+      "warnings": [],
+      "turns": [
+        {
+          "turn": 1,
+          "http_status": 200,
+          "request_id": "23cb8c86-f8ec-419c-95fa-7b697cc0cde0",
+          "response_id": "resp_pf_462a7f9c1063dcf3e261a92eea668048",
+          "content_type": "text/event-stream",
+          "latency_ms": 1422.15,
+          "first_byte_ms": 856.88,
+          "request_bytes": 27521,
+          "response_bytes": 24187,
+          "sse_event_count": 68,
+          "saw_terminal": true,
+          "stop_reason": "completed",
+          "response_model": "cir-glm-5-3",
+          "text_chars": 106,
+          "text_preview": "I'll begin by inspecting the `observeMessages` function in the managed native stream module as instructed.",
+          "reasoning_chars": 175,
+          "reasoning_summary_chars": 175,
+          "tool_calls": [
+            {
+              "call_id": "call_pf_132583579d1617a88263ad509490df4e",
+              "name": "read_file",
+              "json_valid": true,
+              "error": null,
+              "arguments_preview": "{\"end_line\": 194, \"path\": \"plugins/wasm-go/extensions/ai-proxy/managed_native_stream.go\", \"start_line\": 117}"
+            }
+          ],
+          "input_tokens": 6790,
+          "output_tokens": 102,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 43,
+          "effective_tokens": 6892,
+          "message_start_usage": null,
+          "message_delta_usage": null,
+          "error_frames": [],
+          "error_type": "",
+          "error_code": "",
+          "x_should_retry": "",
+          "would_client_retry": false,
+          "anomalies": [],
+          "warnings": [],
+          "error_body_preview": "",
+          "gateway_correlation": {
+            "found": true,
+            "call_id": "23cb8c86-f8ec-419c-95fa-7b697cc0cde0",
+            "release_id": "01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48",
+            "fact_gap": false,
+            "rejected": false,
+            "attempt_count": 1,
+            "response_code": "200",
+            "response_code_details": "via_upstream",
+            "response_flags": "-",
+            "route_name": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-responses",
+            "upstream_path": "/compatible-mode/v1/responses",
+            "chat_round": 0,
+            "ai_log_input_token": "<REDACTED>",
+            "ai_log_output_token": "<REDACTED>",
+            "ai_log_cached_tokens": 0,
+            "ai_log_provider_usage": null,
+            "db_observations": [
+              {
+                "observation_id": "01a1f45f-e480-7e90-85c8-12a358450edb",
+                "producer_role": "router_observer",
+                "kind": "upstream_attempt",
+                "state": "accepted",
+                "call_id": "23cb8c86-f8ec-419c-95fa-7b697cc0cde0",
+                "http_status": 200,
+                "body_complete": true,
+                "execution_result": "succeeded",
+                "delivery_state": null,
+                "usage_source": "provider",
+                "usage_status": "reported",
+                "usage_quantities": {
+                  "input": "6790",
+                  "output": "102",
+                  "cache_hit": "0",
+                  "cache_miss": "6790",
+                  "cache_write": "0",
+                  "thinking_mode": "1",
+                  "cache_read_mode": "0",
+                  "reasoning_tokens": "43"
+                },
+                "evidence_refs": [
+                  "router:ade9682a-50a3-4a20-a996-2c2aa58c9b85:upstream-response",
+                  "bailian-request:99dc2e8e-7321-93ba-b286-4e0e8f6aafb7",
+                  "bailian-attempt:ade9682a-50a3-4a20-a996-2c2aa58c9b85",
+                  "bailian-cache:implicit",
+                  "response-body:sha256:b47ce3666ca5ce8a66b10b1ad49d0ccec8e7ca27141c72caef4ba70ebed674c4"
+                ]
+              },
+              {
+                "observation_id": "01a1f45f-e48c-7e62-8c29-e04b24b4074c",
+                "producer_role": "ai_proxy",
+                "kind": "call_delivery",
+                "state": "accepted",
+                "call_id": "23cb8c86-f8ec-419c-95fa-7b697cc0cde0",
+                "http_status": null,
+                "body_complete": null,
+                "execution_result": null,
+                "delivery_state": "succeeded",
+                "usage_source": "provider",
+                "usage_status": "reported",
+                "usage_quantities": {
+                  "input": "6790",
+                  "output": "102",
+                  "cache_hit": "0",
+                  "cache_miss": "6790",
+                  "cache_write": "0",
+                  "thinking_mode": "1",
+                  "cache_read_mode": "0",
+                  "reasoning_tokens": "43"
+                },
+                "evidence_refs": [
+                  "router:ade9682a-50a3-4a20-a996-2c2aa58c9b85:upstream-response",
+                  "bailian-request:99dc2e8e-7321-93ba-b286-4e0e8f6aafb7",
+                  "bailian-attempt:ade9682a-50a3-4a20-a996-2c2aa58c9b85",
+                  "bailian-cache:implicit",
+                  "response-body:sha256:b47ce3666ca5ce8a66b10b1ad49d0ccec8e7ca27141c72caef4ba70ebed674c4"
+                ]
+              }
+            ],
+            "gateway_anomalies": []
+          }
+        },
+        {
+          "turn": 2,
+          "http_status": 200,
+          "request_id": "002de765-2586-4e1f-9215-a7fe25653a8d",
+          "response_id": "resp_pf_77026ad08866cd7cd34177b31401d1f8",
+          "content_type": "text/event-stream",
+          "latency_ms": 1418.69,
+          "first_byte_ms": 1084.14,
+          "request_bytes": 32158,
+          "response_bytes": 19539,
+          "sse_event_count": 49,
+          "saw_terminal": true,
+          "stop_reason": "completed",
+          "response_model": "cir-glm-5-3",
+          "text_chars": 88,
+          "text_preview": "Now let me locate all callers of `managedMessagesStream` and the `terminalInput` wiring.",
+          "reasoning_chars": 98,
+          "reasoning_summary_chars": 98,
+          "tool_calls": [
+            {
+              "call_id": "call_pf_f14f1c4c824b020ed6451e265c8258a6",
+              "name": "search_code",
+              "json_valid": true,
+              "error": null,
+              "arguments_preview": "{\"directory\": \"plugins/wasm-go/extensions/ai-proxy\", \"pattern\": \"managedMessagesStream\"}"
+            }
+          ],
+          "input_tokens": 7731,
+          "output_tokens": 69,
+          "cached_tokens": 6656,
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 23,
+          "effective_tokens": 7800,
+          "message_start_usage": null,
+          "message_delta_usage": null,
+          "error_frames": [],
+          "error_type": "",
+          "error_code": "",
+          "x_should_retry": "",
+          "would_client_retry": false,
+          "anomalies": [],
+          "warnings": [],
+          "error_body_preview": "",
+          "gateway_correlation": {
+            "found": true,
+            "call_id": "002de765-2586-4e1f-9215-a7fe25653a8d",
+            "release_id": "01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48",
+            "fact_gap": false,
+            "rejected": false,
+            "attempt_count": 1,
+            "response_code": "200",
+            "response_code_details": "via_upstream",
+            "response_flags": "-",
+            "route_name": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-responses",
+            "upstream_path": "/compatible-mode/v1/responses",
+            "chat_round": 0,
+            "ai_log_input_token": "<REDACTED>",
+            "ai_log_output_token": "<REDACTED>",
+            "ai_log_cached_tokens": 6656,
+            "ai_log_provider_usage": null,
+            "db_observations": [
+              {
+                "observation_id": "01a1f45f-ea05-75f0-86e2-8f3a585476d5",
+                "producer_role": "router_observer",
+                "kind": "upstream_attempt",
+                "state": "accepted",
+                "call_id": "002de765-2586-4e1f-9215-a7fe25653a8d",
+                "http_status": 200,
+                "body_complete": true,
+                "execution_result": "succeeded",
+                "delivery_state": null,
+                "usage_source": "provider",
+                "usage_status": "reported",
+                "usage_quantities": {
+                  "input": "7731",
+                  "output": "69",
+                  "cache_hit": "6656",
+                  "cache_miss": "1075",
+                  "cache_write": "0",
+                  "thinking_mode": "1",
+                  "cache_read_mode": "0",
+                  "reasoning_tokens": "23"
+                },
+                "evidence_refs": [
+                  "router:5d75a067-dd46-47f3-aea8-f2b1a4e4905e:upstream-response",
+                  "bailian-request:4ac65a4b-ec9b-9142-b425-5acff533126e",
+                  "bailian-attempt:5d75a067-dd46-47f3-aea8-f2b1a4e4905e",
+                  "bailian-cache:implicit",
+                  "response-body:sha256:0637cbc7746e153d1e5900058ad9f4826852a255436d363cba2e28d7bf651a88"
+                ]
+              },
+              {
+                "observation_id": "01a1f45f-ea2c-7742-ad13-f74f161b3fd6",
+                "producer_role": "ai_proxy",
+                "kind": "call_delivery",
+                "state": "accepted",
+                "call_id": "002de765-2586-4e1f-9215-a7fe25653a8d",
+                "http_status": null,
+                "body_complete": null,
+                "execution_result": null,
+                "delivery_state": "succeeded",
+                "usage_source": "provider",
+                "usage_status": "reported",
+                "usage_quantities": {
+                  "input": "7731",
+                  "output": "69",
+                  "cache_hit": "6656",
+                  "cache_miss": "1075",
+                  "cache_write": "0",
+                  "thinking_mode": "1",
+                  "cache_read_mode": "0",
+                  "reasoning_tokens": "23"
+                },
+                "evidence_refs": [
+                  "router:5d75a067-dd46-47f3-aea8-f2b1a4e4905e:upstream-response",
+                  "bailian-request:4ac65a4b-ec9b-9142-b425-5acff533126e",
+                  "bailian-attempt:5d75a067-dd46-47f3-aea8-f2b1a4e4905e",
+                  "bailian-cache:implicit",
+                  "response-body:sha256:0637cbc7746e153d1e5900058ad9f4826852a255436d363cba2e28d7bf651a88"
+                ]
+              }
+            ],
+            "gateway_anomalies": []
+          }
+        }
+      ]
+    },
+    {
+      "session_id": "cir-glm-5-3:responses:nonstream",
+      "client_profile": "generic",
+      "model": "cir-glm-5-3",
+      "protocol": "responses",
+      "stream": false,
+      "reasoning_variant": false,
+      "turns_requested": 2,
+      "turns_completed": 2,
+      "passed": true,
+      "max_input_tokens_in_turn": 7710,
+      "max_cached_tokens_in_turn": 6656,
+      "prompt_cache_observed": true,
+      "total_tool_calls": 2,
+      "anomalies": [],
+      "warnings": [],
+      "turns": [
+        {
+          "turn": 1,
+          "http_status": 200,
+          "request_id": "2f3e0b91-2bd5-454e-8cd0-15b4a2e4d85e",
+          "response_id": "resp_pf_13f1e3f20282b1ec5267a2d07fa2dde2",
+          "content_type": "application/json",
+          "latency_ms": 1188.98,
+          "first_byte_ms": 1188.98,
+          "request_bytes": 27522,
+          "response_bytes": 2977,
+          "sse_event_count": 0,
+          "saw_terminal": true,
+          "stop_reason": "completed",
+          "response_model": "cir-glm-5-3",
+          "text_chars": 0,
+          "text_preview": "",
+          "reasoning_chars": 82,
+          "reasoning_summary_chars": 82,
+          "tool_calls": [
+            {
+              "call_id": "call_pf_630ad02cb9e52dfaa7c272c8e690e60b",
+              "name": "read_file",
+              "json_valid": true,
+              "error": null,
+              "arguments_preview": "{\"end_line\": 194, \"path\": \"plugins/wasm-go/extensions/ai-proxy/managed_native_stream.go\", \"start_line\": 117}"
+            }
+          ],
+          "input_tokens": 6790,
+          "output_tokens": 57,
+          "cached_tokens": 6656,
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 19,
+          "effective_tokens": 6847,
+          "message_start_usage": null,
+          "message_delta_usage": null,
+          "error_frames": [],
+          "error_type": "",
+          "error_code": "",
+          "x_should_retry": "",
+          "would_client_retry": false,
+          "anomalies": [],
+          "warnings": [],
+          "error_body_preview": "",
+          "gateway_correlation": {
+            "found": true,
+            "call_id": "2f3e0b91-2bd5-454e-8cd0-15b4a2e4d85e",
+            "release_id": "01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48",
+            "fact_gap": false,
+            "rejected": false,
+            "attempt_count": 1,
+            "response_code": "200",
+            "response_code_details": "via_upstream",
+            "response_flags": "-",
+            "route_name": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-responses",
+            "upstream_path": "/compatible-mode/v1/responses",
+            "chat_round": 0,
+            "ai_log_input_token": "<REDACTED>",
+            "ai_log_output_token": "<REDACTED>",
+            "ai_log_cached_tokens": 6656,
+            "ai_log_provider_usage": null,
+            "db_observations": [
+              {
+                "observation_id": "01a1f45f-e4c6-7bc3-8dd3-7a230e56a0bf",
+                "producer_role": "router_observer",
+                "kind": "upstream_attempt",
+                "state": "accepted",
+                "call_id": "2f3e0b91-2bd5-454e-8cd0-15b4a2e4d85e",
+                "http_status": 200,
+                "body_complete": true,
+                "execution_result": "succeeded",
+                "delivery_state": null,
+                "usage_source": "provider",
+                "usage_status": "reported",
+                "usage_quantities": {
+                  "input": "6790",
+                  "output": "57",
+                  "cache_hit": "6656",
+                  "cache_miss": "134",
+                  "cache_write": "0",
+                  "thinking_mode": "1",
+                  "cache_read_mode": "0",
+                  "reasoning_tokens": "19"
+                },
+                "evidence_refs": [
+                  "router:1c2d1a2d-83ac-4d5b-864d-d9debbf6bfa7:status:200",
+                  "bailian-request:323fbec9-2ccd-950d-afbb-de72cfdca64a",
+                  "bailian-attempt:1c2d1a2d-83ac-4d5b-864d-d9debbf6bfa7",
+                  "bailian-cache:implicit",
+                  "response-body:sha256:71900b8d471204b21f87becdf1451459ee6701ea6a4d9ad0d3376ea25e59ce39"
+                ]
+              },
+              {
+                "observation_id": "01a1f45f-e6eb-7170-805f-e8449280f3ff",
+                "producer_role": "ai_proxy",
+                "kind": "call_delivery",
+                "state": "accepted",
+                "call_id": "2f3e0b91-2bd5-454e-8cd0-15b4a2e4d85e",
+                "http_status": null,
+                "body_complete": null,
+                "execution_result": null,
+                "delivery_state": "succeeded",
+                "usage_source": "provider",
+                "usage_status": "reported",
+                "usage_quantities": {
+                  "input": "6790",
+                  "output": "57",
+                  "cache_hit": "6656",
+                  "cache_miss": "134",
+                  "cache_write": "0",
+                  "thinking_mode": "1",
+                  "cache_read_mode": "0",
+                  "reasoning_tokens": "19"
+                },
+                "evidence_refs": [
+                  "router:1c2d1a2d-83ac-4d5b-864d-d9debbf6bfa7:status:200",
+                  "bailian-request:323fbec9-2ccd-950d-afbb-de72cfdca64a",
+                  "bailian-attempt:1c2d1a2d-83ac-4d5b-864d-d9debbf6bfa7",
+                  "bailian-cache:implicit",
+                  "response-body:sha256:71900b8d471204b21f87becdf1451459ee6701ea6a4d9ad0d3376ea25e59ce39"
+                ]
+              }
+            ],
+            "gateway_anomalies": []
+          }
+        },
+        {
+          "turn": 2,
+          "http_status": 200,
+          "request_id": "f17f0030-94c8-4e0e-bc8e-2c4bfbb7113d",
+          "response_id": "resp_pf_98e136e069527721967e3fda59ee7de2",
+          "content_type": "application/json",
+          "latency_ms": 1239.0,
+          "first_byte_ms": 1239.0,
+          "request_bytes": 31970,
+          "response_bytes": 2739,
+          "sse_event_count": 0,
+          "saw_terminal": true,
+          "stop_reason": "completed",
+          "response_model": "cir-glm-5-3",
+          "text_chars": 0,
+          "text_preview": "",
+          "reasoning_chars": 0,
+          "reasoning_summary_chars": 0,
+          "tool_calls": [
+            {
+              "call_id": "call_pf_d491626098fff875c1062b58c804315b",
+              "name": "search_code",
+              "json_valid": true,
+              "error": null,
+              "arguments_preview": "{\"directory\": \"plugins/wasm-go/extensions/ai-proxy\", \"pattern\": \"managedMessagesStream\"}"
+            }
+          ],
+          "input_tokens": 7710,
+          "output_tokens": 26,
+          "cached_tokens": 6656,
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 0,
+          "effective_tokens": 7736,
+          "message_start_usage": null,
+          "message_delta_usage": null,
+          "error_frames": [],
+          "error_type": "",
+          "error_code": "",
+          "x_should_retry": "",
+          "would_client_retry": false,
+          "anomalies": [],
+          "warnings": [],
+          "error_body_preview": "",
+          "gateway_correlation": {
+            "found": true,
+            "call_id": "f17f0030-94c8-4e0e-bc8e-2c4bfbb7113d",
+            "release_id": "01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48",
+            "fact_gap": false,
+            "rejected": false,
+            "attempt_count": 1,
+            "response_code": "200",
+            "response_code_details": "via_upstream",
+            "response_flags": "-",
+            "route_name": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-responses",
+            "upstream_path": "/compatible-mode/v1/responses",
+            "chat_round": 0,
+            "ai_log_input_token": "<REDACTED>",
+            "ai_log_output_token": "<REDACTED>",
+            "ai_log_cached_tokens": 6656,
+            "ai_log_provider_usage": null,
+            "db_observations": [
+              {
+                "observation_id": "01a1f45f-e9e2-7b33-9421-437b96c43bed",
+                "producer_role": "router_observer",
+                "kind": "upstream_attempt",
+                "state": "accepted",
+                "call_id": "f17f0030-94c8-4e0e-bc8e-2c4bfbb7113d",
+                "http_status": 200,
+                "body_complete": true,
+                "execution_result": "succeeded",
+                "delivery_state": null,
+                "usage_source": "provider",
+                "usage_status": "reported",
+                "usage_quantities": {
+                  "input": "7710",
+                  "output": "26",
+                  "cache_hit": "6656",
+                  "cache_miss": "1054",
+                  "cache_write": "0",
+                  "thinking_mode": "0",
+                  "cache_read_mode": "0",
+                  "reasoning_tokens": "0"
+                },
+                "evidence_refs": [
+                  "router:ca60b700-1423-412b-b50e-535e2788f888:status:200",
+                  "bailian-request:6129711f-83d7-974b-852f-661dce3f6016",
+                  "bailian-attempt:ca60b700-1423-412b-b50e-535e2788f888",
+                  "bailian-cache:implicit",
+                  "response-body:sha256:13f4d0dad2acff7cfb48ed387d4e52155171cd052e738e1aaefad61d59fa4e24"
+                ]
+              },
+              {
+                "observation_id": "01a1f45f-e9ed-7c53-8a1b-6fbce7eb294f",
+                "producer_role": "ai_proxy",
+                "kind": "call_delivery",
+                "state": "accepted",
+                "call_id": "f17f0030-94c8-4e0e-bc8e-2c4bfbb7113d",
+                "http_status": null,
+                "body_complete": null,
+                "execution_result": null,
+                "delivery_state": "succeeded",
+                "usage_source": "provider",
+                "usage_status": "reported",
+                "usage_quantities": {
+                  "input": "7710",
+                  "output": "26",
+                  "cache_hit": "6656",
+                  "cache_miss": "1054",
+                  "cache_write": "0",
+                  "thinking_mode": "0",
+                  "cache_read_mode": "0",
+                  "reasoning_tokens": "0"
+                },
+                "evidence_refs": [
+                  "router:ca60b700-1423-412b-b50e-535e2788f888:status:200",
+                  "bailian-request:6129711f-83d7-974b-852f-661dce3f6016",
+                  "bailian-attempt:ca60b700-1423-412b-b50e-535e2788f888",
+                  "bailian-cache:implicit",
+                  "response-body:sha256:13f4d0dad2acff7cfb48ed387d4e52155171cd052e738e1aaefad61d59fa4e24"
+                ]
+              }
+            ],
+            "gateway_anomalies": []
+          }
+        }
+      ]
+    },
+    {
+      "session_id": "cir-glm-5-3:messages:stream",
+      "client_profile": "generic",
+      "model": "cir-glm-5-3",
+      "protocol": "messages",
+      "stream": true,
+      "reasoning_variant": false,
+      "turns_requested": 2,
+      "turns_completed": 2,
+      "passed": true,
+      "max_input_tokens_in_turn": 7697,
+      "max_cached_tokens_in_turn": 7680,
+      "prompt_cache_observed": true,
+      "total_tool_calls": 2,
+      "anomalies": [],
+      "warnings": [],
+      "turns": [
+        {
+          "turn": 1,
+          "http_status": 200,
+          "request_id": "6959a244-65b9-4a78-bd02-7d4d3c42df0f",
+          "response_id": "",
+          "content_type": "text/event-stream",
+          "latency_ms": 1243.26,
+          "first_byte_ms": 1243.26,
+          "request_bytes": 27465,
+          "response_bytes": 4981,
+          "sse_event_count": 38,
+          "saw_terminal": true,
+          "stop_reason": "tool_use",
+          "response_model": "cir-glm-5-3",
+          "text_chars": 0,
+          "text_preview": "",
+          "reasoning_chars": 76,
+          "reasoning_summary_chars": 0,
+          "tool_calls": [
+            {
+              "call_id": "call_pf_53376505fbdc6615448c5b51922abf90",
+              "name": "read_file",
+              "json_valid": true,
+              "error": null,
+              "arguments_preview": "{\"end_line\": 194, \"path\": \"plugins/wasm-go/extensions/ai-proxy/managed_native_stream.go\", \"start_line\": 117}"
+            }
+          ],
+          "input_tokens": 6759,
+          "output_tokens": 56,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 0,
+          "effective_tokens": 6815,
+          "message_start_usage": {
+            "input_tokens": 6652,
+            "output_tokens": 0
+          },
+          "message_delta_usage": {
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "input_tokens": 6759,
+            "output_tokens": 56
+          },
+          "error_frames": [],
+          "error_type": "",
+          "error_code": "",
+          "x_should_retry": "",
+          "would_client_retry": false,
+          "anomalies": [],
+          "warnings": [],
+          "error_body_preview": "",
+          "gateway_correlation": {
+            "found": true,
+            "call_id": "6959a244-65b9-4a78-bd02-7d4d3c42df0f",
+            "release_id": "01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48",
+            "fact_gap": false,
+            "rejected": false,
+            "attempt_count": 1,
+            "response_code": "200",
+            "response_code_details": "via_upstream",
+            "response_flags": "-",
+            "route_name": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-messages",
+            "upstream_path": "/apps/anthropic/v1/messages",
+            "chat_round": 1,
+            "ai_log_input_token": "<REDACTED>",
+            "ai_log_output_token": "<REDACTED>",
+            "ai_log_cached_tokens": 0,
+            "ai_log_provider_usage": {
+              "cache_creation_input_tokens": 0,
+              "cache_read_input_tokens": 0,
+              "input_tokens": 6759,
+              "output_tokens": 56
+            },
+            "db_observations": [
+              {
+                "observation_id": "01a1f45f-ece3-7e81-96c4-1ab244f3eef0",
+                "producer_role": "router_observer",
+                "kind": "upstream_attempt",
+                "state": "accepted",
+                "call_id": "6959a244-65b9-4a78-bd02-7d4d3c42df0f",
+                "http_status": 200,
+                "body_complete": true,
+                "execution_result": "succeeded",
+                "delivery_state": null,
+                "usage_source": "provider",
+                "usage_status": "reported",
+                "usage_quantities": {
+                  "input": "6759",
+                  "output": "56",
+                  "cache_hit": "0",
+                  "cache_miss": "6759",
+                  "cache_write": "0",
+                  "thinking_mode": "1",
+                  "cache_read_mode": "1"
+                },
+                "evidence_refs": [
+                  "router:e4902c83-801c-4ba9-a2f6-4f5b9f60988c:upstream-response",
+                  "bailian-request:d01e693b-2a0e-972f-b424-1af8756a9e2d",
+                  "bailian-attempt:e4902c83-801c-4ba9-a2f6-4f5b9f60988c",
+                  "bailian-cache:explicit",
+                  "response-body:sha256:cf1881fa5f0633d5d3bcc24d99bcb564b88fab535a89ed26119287bbe7e6a2f6"
+                ]
+              },
+              {
+                "observation_id": "01a1f45f-ecef-7480-bd1a-3801e5172180",
+                "producer_role": "ai_proxy",
+                "kind": "call_delivery",
+                "state": "accepted",
+                "call_id": "6959a244-65b9-4a78-bd02-7d4d3c42df0f",
+                "http_status": null,
+                "body_complete": null,
+                "execution_result": null,
+                "delivery_state": "succeeded",
+                "usage_source": "provider",
+                "usage_status": "reported",
+                "usage_quantities": {
+                  "input": "6759",
+                  "output": "56",
+                  "cache_hit": "0",
+                  "cache_miss": "6759",
+                  "cache_write": "0",
+                  "thinking_mode": "1",
+                  "cache_read_mode": "1"
+                },
+                "evidence_refs": [
+                  "router:e4902c83-801c-4ba9-a2f6-4f5b9f60988c:upstream-response",
+                  "bailian-request:d01e693b-2a0e-972f-b424-1af8756a9e2d",
+                  "bailian-attempt:e4902c83-801c-4ba9-a2f6-4f5b9f60988c",
+                  "bailian-cache:explicit",
+                  "response-body:sha256:cf1881fa5f0633d5d3bcc24d99bcb564b88fab535a89ed26119287bbe7e6a2f6"
+                ]
+              }
+            ],
+            "gateway_anomalies": []
+          }
+        },
+        {
+          "turn": 2,
+          "http_status": 200,
+          "request_id": "ec16b5b8-f211-4620-929d-14920cd9f951",
+          "response_id": "",
+          "content_type": "text/event-stream",
+          "latency_ms": 1263.42,
+          "first_byte_ms": 1263.41,
+          "request_bytes": 32000,
+          "response_bytes": 4458,
+          "sse_event_count": 34,
+          "saw_terminal": true,
+          "stop_reason": "tool_use",
+          "response_model": "cir-glm-5-3",
+          "text_chars": 0,
+          "text_preview": "",
+          "reasoning_chars": 98,
+          "reasoning_summary_chars": 0,
+          "tool_calls": [
+            {
+              "call_id": "call_pf_448cafabffc6685927ed2a3daadb071d",
+              "name": "search_code",
+              "json_valid": true,
+              "error": null,
+              "arguments_preview": "{\"directory\": \"plugins/wasm-go/extensions/ai-proxy\", \"pattern\": \"managedMessagesStream\"}"
+            }
+          ],
+          "input_tokens": 7697,
+          "output_tokens": 49,
+          "cached_tokens": 7680,
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 0,
+          "effective_tokens": 7746,
+          "message_start_usage": {
+            "input_tokens": 6702,
+            "output_tokens": 0
+          },
+          "message_delta_usage": {
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 7680,
+            "input_tokens": 17,
+            "output_tokens": 49
+          },
+          "error_frames": [],
+          "error_type": "",
+          "error_code": "",
+          "x_should_retry": "",
+          "would_client_retry": false,
+          "anomalies": [],
+          "warnings": [],
+          "error_body_preview": "",
+          "gateway_correlation": {
+            "found": true,
+            "call_id": "ec16b5b8-f211-4620-929d-14920cd9f951",
+            "release_id": "01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48",
+            "fact_gap": false,
+            "rejected": false,
+            "attempt_count": 1,
+            "response_code": "200",
+            "response_code_details": "via_upstream",
+            "response_flags": "-",
+            "route_name": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-messages",
+            "upstream_path": "/apps/anthropic/v1/messages",
+            "chat_round": 2,
+            "ai_log_input_token": "<REDACTED>",
+            "ai_log_output_token": "<REDACTED>",
+            "ai_log_cached_tokens": 7680,
+            "ai_log_provider_usage": {
+              "cache_creation_input_tokens": 0,
+              "cache_read_input_tokens": 7680,
+              "input_tokens": 17,
+              "output_tokens": 49
+            },
+            "db_observations": [
+              {
+                "observation_id": "01a1f45f-f484-7763-b31b-6ee5966993e8",
+                "producer_role": "router_observer",
+                "kind": "upstream_attempt",
+                "state": "accepted",
+                "call_id": "ec16b5b8-f211-4620-929d-14920cd9f951",
+                "http_status": 200,
+                "body_complete": true,
+                "execution_result": "succeeded",
+                "delivery_state": null,
+                "usage_source": "provider",
+                "usage_status": "reported",
+                "usage_quantities": {
+                  "input": "7697",
+                  "output": "49",
+                  "cache_hit": "7680",
+                  "cache_miss": "17",
+                  "cache_write": "0",
+                  "thinking_mode": "1",
+                  "cache_read_mode": "1"
+                },
+                "evidence_refs": [
+                  "router:39560113-9c6e-4e0a-90e3-c20c498a12d6:upstream-response",
+                  "bailian-request:2abc2254-c028-9f50-b9de-89b5ee545f98",
+                  "bailian-attempt:39560113-9c6e-4e0a-90e3-c20c498a12d6",
+                  "bailian-cache:explicit",
+                  "response-body:sha256:8bf47fd2ec76220103f711772c77787d0f29ae0fa95bb184b5b550599ad85264"
+                ]
+              },
+              {
+                "observation_id": "01a1f45f-f6ab-7fe0-8aa9-b00c8a9cae09",
+                "producer_role": "ai_proxy",
+                "kind": "call_delivery",
+                "state": "accepted",
+                "call_id": "ec16b5b8-f211-4620-929d-14920cd9f951",
+                "http_status": null,
+                "body_complete": null,
+                "execution_result": null,
+                "delivery_state": "succeeded",
+                "usage_source": "provider",
+                "usage_status": "reported",
+                "usage_quantities": {
+                  "input": "7697",
+                  "output": "49",
+                  "cache_hit": "7680",
+                  "cache_miss": "17",
+                  "cache_write": "0",
+                  "thinking_mode": "1",
+                  "cache_read_mode": "1"
+                },
+                "evidence_refs": [
+                  "router:39560113-9c6e-4e0a-90e3-c20c498a12d6:upstream-response",
+                  "bailian-request:2abc2254-c028-9f50-b9de-89b5ee545f98",
+                  "bailian-attempt:39560113-9c6e-4e0a-90e3-c20c498a12d6",
+                  "bailian-cache:explicit",
+                  "response-body:sha256:8bf47fd2ec76220103f711772c77787d0f29ae0fa95bb184b5b550599ad85264"
+                ]
+              }
+            ],
+            "gateway_anomalies": []
+          }
+        }
+      ]
+    },
+    {
+      "session_id": "cir-glm-5-3:messages:nonstream",
+      "client_profile": "generic",
+      "model": "cir-glm-5-3",
+      "protocol": "messages",
+      "stream": false,
+      "reasoning_variant": false,
+      "turns_requested": 2,
+      "turns_completed": 2,
+      "passed": true,
+      "max_input_tokens_in_turn": 7697,
+      "max_cached_tokens_in_turn": 6656,
+      "prompt_cache_observed": true,
+      "total_tool_calls": 2,
+      "anomalies": [],
+      "warnings": [],
+      "turns": [
+        {
+          "turn": 1,
+          "http_status": 200,
+          "request_id": "7531b54c-1469-4386-b964-43c67c8ac2aa",
+          "response_id": "",
+          "content_type": "application/json",
+          "latency_ms": 1232.68,
+          "first_byte_ms": 1232.68,
+          "request_bytes": 27466,
+          "response_bytes": 578,
+          "sse_event_count": 0,
+          "saw_terminal": true,
+          "stop_reason": "tool_use",
+          "response_model": "cir-glm-5-3",
+          "text_chars": 0,
+          "text_preview": "",
+          "reasoning_chars": 76,
+          "reasoning_summary_chars": 0,
+          "tool_calls": [
+            {
+              "call_id": "call_pf_0483615ce7389b8309d3c5b796727728",
+              "name": "read_file",
+              "json_valid": true,
+              "error": null,
+              "arguments_preview": "{\"end_line\": 194, \"path\": \"plugins/wasm-go/extensions/ai-proxy/managed_native_stream.go\", \"start_line\": 117}"
+            }
+          ],
+          "input_tokens": 6759,
+          "output_tokens": 56,
+          "cached_tokens": 6656,
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 0,
+          "effective_tokens": 6815,
+          "message_start_usage": null,
+          "message_delta_usage": null,
+          "error_frames": [],
+          "error_type": "",
+          "error_code": "",
+          "x_should_retry": "",
+          "would_client_retry": false,
+          "anomalies": [],
+          "warnings": [],
+          "error_body_preview": "",
+          "gateway_correlation": {
+            "found": true,
+            "call_id": "7531b54c-1469-4386-b964-43c67c8ac2aa",
+            "release_id": "01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48",
+            "fact_gap": false,
+            "rejected": false,
+            "attempt_count": 1,
+            "response_code": "200",
+            "response_code_details": "via_upstream",
+            "response_flags": "-",
+            "route_name": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-messages",
+            "upstream_path": "/apps/anthropic/v1/messages",
+            "chat_round": 1,
+            "ai_log_input_token": "<REDACTED>",
+            "ai_log_output_token": "<REDACTED>",
+            "ai_log_cached_tokens": 6656,
+            "ai_log_provider_usage": null,
+            "db_observations": [
+              {
+                "observation_id": "01a1f45f-ecc4-7dd1-ba94-e44afa31ea89",
+                "producer_role": "router_observer",
+                "kind": "upstream_attempt",
+                "state": "accepted",
+                "call_id": "7531b54c-1469-4386-b964-43c67c8ac2aa",
+                "http_status": 200,
+                "body_complete": true,
+                "execution_result": "succeeded",
+                "delivery_state": null,
+                "usage_source": "provider",
+                "usage_status": "reported",
+                "usage_quantities": {
+                  "input": "6759",
+                  "output": "56",
+                  "cache_hit": "6656",
+                  "cache_miss": "103",
+                  "cache_write": "0",
+                  "thinking_mode": "1",
+                  "cache_read_mode": "1"
+                },
+                "evidence_refs": [
+                  "router:fdb19207-26a3-4c78-93fb-8604d4f32872:status:200",
+                  "bailian-request:2da83c96-03a7-9f02-8804-6951191403ea",
+                  "bailian-attempt:fdb19207-26a3-4c78-93fb-8604d4f32872",
+                  "bailian-cache:explicit",
+                  "response-body:sha256:c2b0cb3db48dc77c9127c48484f98911b64b31298753e049bb6d0b703f40fbcc"
+                ]
+              },
+              {
+                "observation_id": "01a1f45f-ecd3-7320-a82f-2d45ccdf4d78",
+                "producer_role": "ai_proxy",
+                "kind": "call_delivery",
+                "state": "accepted",
+                "call_id": "7531b54c-1469-4386-b964-43c67c8ac2aa",
+                "http_status": null,
+                "body_complete": null,
+                "execution_result": null,
+                "delivery_state": "succeeded",
+                "usage_source": "provider",
+                "usage_status": "reported",
+                "usage_quantities": {
+                  "input": "6759",
+                  "output": "56",
+                  "cache_hit": "6656",
+                  "cache_miss": "103",
+                  "cache_write": "0",
+                  "thinking_mode": "1",
+                  "cache_read_mode": "1"
+                },
+                "evidence_refs": [
+                  "router:fdb19207-26a3-4c78-93fb-8604d4f32872:status:200",
+                  "bailian-request:2da83c96-03a7-9f02-8804-6951191403ea",
+                  "bailian-attempt:fdb19207-26a3-4c78-93fb-8604d4f32872",
+                  "bailian-cache:explicit",
+                  "response-body:sha256:c2b0cb3db48dc77c9127c48484f98911b64b31298753e049bb6d0b703f40fbcc"
+                ]
+              }
+            ],
+            "gateway_anomalies": []
+          }
+        },
+        {
+          "turn": 2,
+          "http_status": 200,
+          "request_id": "334c62fa-f2f9-4dd3-bc5e-f935f367055c",
+          "response_id": "",
+          "content_type": "application/json",
+          "latency_ms": 1263.76,
+          "first_byte_ms": 1263.76,
+          "request_bytes": 32001,
+          "response_bytes": 585,
+          "sse_event_count": 0,
+          "saw_terminal": true,
+          "stop_reason": "tool_use",
+          "response_model": "cir-glm-5-3",
+          "text_chars": 0,
+          "text_preview": "",
+          "reasoning_chars": 98,
+          "reasoning_summary_chars": 0,
+          "tool_calls": [
+            {
+              "call_id": "call_pf_17e915b1542ce657e2c5dccb0e73c518",
+              "name": "search_code",
+              "json_valid": true,
+              "error": null,
+              "arguments_preview": "{\"directory\": \"plugins/wasm-go/extensions/ai-proxy\", \"pattern\": \"managedMessagesStream\"}"
+            }
+          ],
+          "input_tokens": 7697,
+          "output_tokens": 49,
+          "cached_tokens": 6656,
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 0,
+          "effective_tokens": 7746,
+          "message_start_usage": null,
+          "message_delta_usage": null,
+          "error_frames": [],
+          "error_type": "",
+          "error_code": "",
+          "x_should_retry": "",
+          "would_client_retry": false,
+          "anomalies": [],
+          "warnings": [],
+          "error_body_preview": "",
+          "gateway_correlation": {
+            "found": true,
+            "call_id": "334c62fa-f2f9-4dd3-bc5e-f935f367055c",
+            "release_id": "01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48",
+            "fact_gap": false,
+            "rejected": false,
+            "attempt_count": 1,
+            "response_code": "200",
+            "response_code_details": "via_upstream",
+            "response_flags": "-",
+            "route_name": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-messages",
+            "upstream_path": "/apps/anthropic/v1/messages",
+            "chat_round": 2,
+            "ai_log_input_token": "<REDACTED>",
+            "ai_log_output_token": "<REDACTED>",
+            "ai_log_cached_tokens": 6656,
+            "ai_log_provider_usage": null,
+            "db_observations": [
+              {
+                "observation_id": "01a1f45f-f45b-7ba0-a9b5-93428a7213c1",
+                "producer_role": "router_observer",
+                "kind": "upstream_attempt",
+                "state": "accepted",
+                "call_id": "334c62fa-f2f9-4dd3-bc5e-f935f367055c",
+                "http_status": 200,
+                "body_complete": true,
+                "execution_result": "succeeded",
+                "delivery_state": null,
+                "usage_source": "provider",
+                "usage_status": "reported",
+                "usage_quantities": {
+                  "input": "7697",
+                  "output": "49",
+                  "cache_hit": "6656",
+                  "cache_miss": "1041",
+                  "cache_write": "0",
+                  "thinking_mode": "1",
+                  "cache_read_mode": "1"
+                },
+                "evidence_refs": [
+                  "router:6a9b1b23-f93b-4797-842d-ffea87ad7bc1:status:200",
+                  "bailian-request:c05880f4-19bd-9cc9-a5a3-3761cf404847",
+                  "bailian-attempt:6a9b1b23-f93b-4797-842d-ffea87ad7bc1",
+                  "bailian-cache:explicit",
+                  "response-body:sha256:1346b14b7be30b754619dcbccae4eeb5d7f3a515a6404baafbd95b401fdb3e5f"
+                ]
+              },
+              {
+                "observation_id": "01a1f45f-f46d-7c22-bea8-0e934f448c47",
+                "producer_role": "ai_proxy",
+                "kind": "call_delivery",
+                "state": "accepted",
+                "call_id": "334c62fa-f2f9-4dd3-bc5e-f935f367055c",
+                "http_status": null,
+                "body_complete": null,
+                "execution_result": null,
+                "delivery_state": "succeeded",
+                "usage_source": "provider",
+                "usage_status": "reported",
+                "usage_quantities": {
+                  "input": "7697",
+                  "output": "49",
+                  "cache_hit": "6656",
+                  "cache_miss": "1041",
+                  "cache_write": "0",
+                  "thinking_mode": "1",
+                  "cache_read_mode": "1"
+                },
+                "evidence_refs": [
+                  "router:6a9b1b23-f93b-4797-842d-ffea87ad7bc1:status:200",
+                  "bailian-request:c05880f4-19bd-9cc9-a5a3-3761cf404847",
+                  "bailian-attempt:6a9b1b23-f93b-4797-842d-ffea87ad7bc1",
+                  "bailian-cache:explicit",
+                  "response-body:sha256:1346b14b7be30b754619dcbccae4eeb5d7f3a515a6404baafbd95b401fdb3e5f"
+                ]
+              }
+            ],
+            "gateway_anomalies": []
+          }
+        }
+      ]
+    }
+  ],
+  "gateway_co_monitor": {
+    "enabled": true,
+    "mutation_count": 0,
+    "pre_snapshot": {
+      "health": {
+        "label": "pre_campaign",
+        "captured_at": "2026-11-19T15:14:42.584033Z",
+        "envoy_stats": {
+          "cluster.agent.upstream_rq_total": 70316,
+          "cluster.outbound|443||mft-36aa679474c050b388903cc3b0d3ec3d63c27d9b.dns.upstream_rq_total": 2,
+          "cluster.outbound|443||mft-8f199475be8872761b995cd4d9514d54964b5ada.dns.upstream_rq_total": 1,
+          "cluster.outbound|443||mft-94e1d4208903d4bbb6805f870e37b3e565cad6f1.dns.upstream_rq_total": 63,
+          "cluster.outbound|443||mft-97d82ac26fd0d44d74e7f2772959b5a372f259af.dns.upstream_rq_total": 63,
+          "cluster.outbound|443||mft-a20e1d07d0ff73d9163483a90121b22a0787cac0.dns.upstream_rq_total": 64,
+          "cluster.outbound|443||mft-aa6cf193034c0941c284ddbb249d228755bbc04d.dns.upstream_rq_total": 2,
+          "cluster.outbound|443||mft-c21622a445335c4c094a03f11ed65f5856d0d9bc.dns.upstream_rq_total": 62,
+          "cluster.outbound|443||mft-cdac80540cf05df2dcfb4e3f4b26a119a22f9dc5.dns.upstream_rq_total": 63,
+          "cluster.outbound|443||mft-cf8fdda27218c22462cfd9ad5020721d7755e99d.dns.upstream_rq_total": 2,
+          "cluster.outbound|443||mft-d3bf560feec4688db1c29006994d1b9d4644fea1.dns.upstream_rq_total": 64,
+          "cluster.outbound|443||mft-e3e688c88524ed75386db973569978e60033bf6f.dns.upstream_rq_total": 3,
+          "cluster.outbound|443||mft-f4c60379e83ba018769c0574d09e836e0cd04c0b.dns.upstream_rq_total": 2,
+          "cluster.outbound|443||mft-f5e9220b4d3181fa214427d09c30ba7166588006.dns.upstream_rq_total": 2,
+          "cluster.outbound|6379||redis-stack-server.dns.upstream_rq_total": 90782,
+          "cluster.outbound|8080||modelfusion-api.dns.upstream_rq_total": 5,
+          "cluster.outbound|8080||modelfusion-console-api.higress-system.svc.cluster.local.upstream_rq_total": 136,
+          "cluster.outbound|8080||modelfusion-web-admin.higress-system.svc.cluster.local.upstream_rq_total": 21027,
+          "cluster.outbound|8080||modelfusion-web-user.higress-system.svc.cluster.local.upstream_rq_total": 11543,
+          "cluster.prometheus_stats.upstream_rq_total": 7032,
+          "cluster.sds-grpc.upstream_rq_total": 1,
+          "cluster.xds-grpc.upstream_rq_total": 78,
+          "listener_manager.lds.update_rejected": 0,
+          "listener_manager.lds.update_success": 1683,
+          "listener_manager.listener_in_place_updated": 1682,
+          "server.memory_allocated": 1193421264,
+          "server.memory_heap_size": 1814585344,
+          "server.memory_physical_size": 1284079680,
+          "wasm.envoy.wasm.runtime.v8.active": 64,
+          "wasm.envoy.wasm.runtime.v8.created": 2467,
+          "upstream_rq_5xx_sum": 34,
+          "upstream_rq_timeout_sum": 0,
+          "rds_update_rejected_sum": 0
+        },
+        "pod_top": [
+          {
+            "pod": "higress-console-loki-84544dcb4f-f74vd",
+            "cpu": "3m",
+            "memory": "190Mi"
+          },
+          {
+            "pod": "higress-console-prometheus-848cc8b86c-4jpsj",
+            "cpu": "4m",
+            "memory": "186Mi"
+          },
+          {
+            "pod": "higress-controller-8649d98ff8-86z4h",
+            "cpu": "1m",
+            "memory": "99Mi"
+          },
+          {
+            "pod": "higress-gateway-84dccfc8bb-dgtxm",
+            "cpu": "56m",
+            "memory": "2756Mi"
+          },
+          {
+            "pod": "higress-plugin-server-57c8bbdfb-65p9g",
+            "cpu": "1m",
+            "memory": "27Mi"
+          },
+          {
+            "pod": "modelfusion-console-api-88bd9bc58-pcndp",
+            "cpu": "440m",
+            "memory": "138Mi"
+          },
+          {
+            "pod": "modelfusion-console-api-node-logs-jwlwh",
+            "cpu": "4m",
+            "memory": "63Mi"
+          },
+          {
+            "pod": "modelfusion-web-admin-6fcc99f4fd-dz64k",
+            "cpu": "1m",
+            "memory": "8Mi"
+          },
+          {
+            "pod": "modelfusion-web-user-6c6c444ff9-mltts",
+            "cpu": "1m",
+            "memory": "8Mi"
+          },
+          {
+            "pod": "postgresql-0",
+            "cpu": "27m",
+            "memory": "539Mi"
+          },
+          {
+            "pod": "qdrant-0",
+            "cpu": "1m",
+            "memory": "25Mi"
+          },
+          {
+            "pod": "redis-stack-server-0",
+            "cpu": "4m",
+            "memory": "27Mi"
+          }
+        ]
+      },
+      "cluster_meta": {
+        "wasmplugin_total_count": 44,
+        "wasmplugin_versions_in_use": {
+          "ai-billing/1.0.22/plugin.wasm": 4,
+          "ai-billing/1.0.23/plugin.wasm": 4,
+          "ai-proxy/2.0.93/plugin.wasm": 2,
+          "ai-proxy/2.0.94/plugin.wasm": 2,
+          "ai-proxy/2.0.95/plugin.wasm": 4,
+          "ai-quota/2.0.20/plugin.wasm": 4,
+          "ai-quota/2.0.21/plugin.wasm": 4,
+          "ai-statistics/2.0.18/plugin.wasm": 4,
+          "ai-statistics/2.0.19/plugin.wasm": 4,
+          "ai-token-ratelimit/2.0.20/plugin.wasm": 1,
+          "cluster-key-rate-limit/2.0.15/plugin.wasm": 1,
+          "key-auth/1.2.18/plugin.wasm": 1,
+          "model-mapper/2.0.16/plugin.wasm": 4,
+          "model-mapper/2.0.17/plugin.wasm": 4,
+          "model-router/2.0.15/plugin.wasm": 1
+        },
+        "console_exec_probe": "ok"
+      }
+    },
+    "periodic_samples": [],
+    "post_snapshot": {
+      "health": {
+        "label": "post_campaign",
+        "captured_at": "2026-11-19T15:14:54.745817Z",
+        "envoy_stats": {
+          "cluster.agent.upstream_rq_total": 70322,
+          "cluster.outbound|443||mft-36aa679474c050b388903cc3b0d3ec3d63c27d9b.dns.upstream_rq_total": 2,
+          "cluster.outbound|443||mft-8f199475be8872761b995cd4d9514d54964b5ada.dns.upstream_rq_total": 5,
+          "cluster.outbound|443||mft-94e1d4208903d4bbb6805f870e37b3e565cad6f1.dns.upstream_rq_total": 63,
+          "cluster.outbound|443||mft-97d82ac26fd0d44d74e7f2772959b5a372f259af.dns.upstream_rq_total": 63,
+          "cluster.outbound|443||mft-a20e1d07d0ff73d9163483a90121b22a0787cac0.dns.upstream_rq_total": 64,
+          "cluster.outbound|443||mft-aa6cf193034c0941c284ddbb249d228755bbc04d.dns.upstream_rq_total": 2,
+          "cluster.outbound|443||mft-c21622a445335c4c094a03f11ed65f5856d0d9bc.dns.upstream_rq_total": 63,
+          "cluster.outbound|443||mft-cba71568a91ccb0978c3df62cfb4f550e6a50c63.dns.upstream_rq_total": 4,
+          "cluster.outbound|443||mft-cdac80540cf05df2dcfb4e3f4b26a119a22f9dc5.dns.upstream_rq_total": 63,
+          "cluster.outbound|443||mft-cf8fdda27218c22462cfd9ad5020721d7755e99d.dns.upstream_rq_total": 2,
+          "cluster.outbound|443||mft-d3bf560feec4688db1c29006994d1b9d4644fea1.dns.upstream_rq_total": 64,
+          "cluster.outbound|443||mft-e12ef257758773e1301213eeb20571a6f09559f0.dns.upstream_rq_total": 4,
+          "cluster.outbound|443||mft-e3e688c88524ed75386db973569978e60033bf6f.dns.upstream_rq_total": 3,
+          "cluster.outbound|443||mft-f4c60379e83ba018769c0574d09e836e0cd04c0b.dns.upstream_rq_total": 2,
+          "cluster.outbound|443||mft-f5e9220b4d3181fa214427d09c30ba7166588006.dns.upstream_rq_total": 2,
+          "cluster.outbound|6379||redis-stack-server.dns.upstream_rq_total": 90883,
+          "cluster.outbound|8080||modelfusion-api.dns.upstream_rq_total": 5,
+          "cluster.outbound|8080||modelfusion-console-api.higress-system.svc.cluster.local.upstream_rq_total": 136,
+          "cluster.outbound|8080||modelfusion-web-admin.higress-system.svc.cluster.local.upstream_rq_total": 21027,
+          "cluster.outbound|8080||modelfusion-web-user.higress-system.svc.cluster.local.upstream_rq_total": 11543,
+          "cluster.prometheus_stats.upstream_rq_total": 7033,
+          "cluster.sds-grpc.upstream_rq_total": 1,
+          "cluster.xds-grpc.upstream_rq_total": 78,
+          "listener_manager.lds.update_rejected": 0,
+          "listener_manager.lds.update_success": 1683,
+          "listener_manager.listener_in_place_updated": 1682,
+          "server.memory_allocated": 1193972984,
+          "server.memory_heap_size": 1814585344,
+          "server.memory_physical_size": 1284079680,
+          "wasm.envoy.wasm.runtime.v8.active": 64,
+          "wasm.envoy.wasm.runtime.v8.created": 2467,
+          "upstream_rq_5xx_sum": 34,
+          "upstream_rq_timeout_sum": 0,
+          "rds_update_rejected_sum": 0
+        },
+        "pod_top": [
+          {
+            "pod": "higress-console-loki-84544dcb4f-f74vd",
+            "cpu": "3m",
+            "memory": "190Mi"
+          },
+          {
+            "pod": "higress-console-prometheus-848cc8b86c-4jpsj",
+            "cpu": "4m",
+            "memory": "186Mi"
+          },
+          {
+            "pod": "higress-controller-8649d98ff8-86z4h",
+            "cpu": "1m",
+            "memory": "99Mi"
+          },
+          {
+            "pod": "higress-gateway-84dccfc8bb-dgtxm",
+            "cpu": "65m",
+            "memory": "2756Mi"
+          },
+          {
+            "pod": "higress-plugin-server-57c8bbdfb-65p9g",
+            "cpu": "1m",
+            "memory": "27Mi"
+          },
+          {
+            "pod": "modelfusion-console-api-88bd9bc58-pcndp",
+            "cpu": "406m",
+            "memory": "151Mi"
+          },
+          {
+            "pod": "modelfusion-console-api-node-logs-jwlwh",
+            "cpu": "4m",
+            "memory": "63Mi"
+          },
+          {
+            "pod": "modelfusion-web-admin-6fcc99f4fd-dz64k",
+            "cpu": "1m",
+            "memory": "8Mi"
+          },
+          {
+            "pod": "modelfusion-web-user-6c6c444ff9-mltts",
+            "cpu": "1m",
+            "memory": "8Mi"
+          },
+          {
+            "pod": "postgresql-0",
+            "cpu": "196m",
+            "memory": "547Mi"
+          },
+          {
+            "pod": "qdrant-0",
+            "cpu": "1m",
+            "memory": "25Mi"
+          },
+          {
+            "pod": "redis-stack-server-0",
+            "cpu": "4m",
+            "memory": "27Mi"
+          }
+        ]
+      }
+    },
+    "deltas": {
+      "envoy_physical_memory_delta_bytes": 0,
+      "lds_update_rejected_delta": 0,
+      "rds_update_rejected_delta": 0,
+      "upstream_rq_5xx_delta": 0,
+      "upstream_rq_timeout_delta": 0
+    },
+    "wasm_critical_log_count": 0,
+    "wasm_critical_logs_sample": [],
+    "console_error_log_count": 0,
+    "console_error_logs_sample": [],
+    "correlated_requests": {
+      "d0c5f333-b06a-4d80-9e90-c71773260172": {
+        "response_code": "200",
+        "response_code_details": "via_upstream",
+        "response_flags": "-",
+        "route_name": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-chat",
+        "path": "/compatible-mode/v1/chat/completions",
+        "authority": "dashscope.aliyuncs.com",
+        "duration_ms": "1100",
+        "bytes_received": "27574",
+        "bytes_sent": "9091",
+        "ai_log": {
+          "cached_tokens": 0,
+          "chat_id": "chatcmpl_pf_e1f54dd78f8b8d32885fcd322d6bb5f1",
+          "chat_round": 1,
+          "error_class": "none",
+          "input_token": 6763,
+          "input_token_details": "{\"cached_tokens\":0}",
+          "latency_ms": 1100,
+          "llm_first_token_duration": 509,
+          "llm_service_duration": 1100,
+          "method": "POST",
+          "model": "cir-glm-5-3",
+          "operation": "openai/v1/chatcompletions",
+          "output_token": 56,
+          "output_token_details": null,
+          "path": "/v1/chat/completions",
+          "reasoning_tokens": null,
+          "response_type": "stream",
+          "route": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-chat",
+          "status_code": 200,
+          "total_token": 6819
+        },
+        "modelfusion_execution": {
+          "call_id": "d0c5f333-b06a-4d80-9e90-c71773260172",
+          "release_id": "01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48",
+          "attempts": [
+            {
+              "upstream_request_id": "ca40de3f-75a7-9712-b159-c8fe27b96e79",
+              "sent_at": "2026-11-19T15:14:43.567696Z",
+              "attempt_id": "df0f90d1-730c-47d5-9f6c-d916f2ea652d"
+            }
+          ],
+          "fact_gap": false,
+          "rejected": false
+        }
+      },
+      "50b7f9eb-aa17-4ee8-bf58-de6f57e0aa71": {
+        "response_code": "200",
+        "response_code_details": "via_upstream",
+        "response_flags": "-",
+        "route_name": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-chat",
+        "path": "/compatible-mode/v1/chat/completions",
+        "authority": "dashscope.aliyuncs.com",
+        "duration_ms": "1136",
+        "bytes_received": "27535",
+        "bytes_sent": "756",
+        "ai_log": {
+          "cached_tokens": 6656,
+          "chat_id": "chatcmpl_pf_f338885a69ff1eae31bfad8b8e905cd5",
+          "chat_round": 1,
+          "error_class": "none",
+          "input_token": 6763,
+          "input_token_details": "{\"cached_tokens\":6656}",
+          "latency_ms": 1136,
+          "llm_service_duration": 1136,
+          "method": "POST",
+          "model": "cir-glm-5-3",
+          "operation": "openai/v1/chatcompletions",
+          "output_token": 57,
+          "output_token_details": null,
+          "path": "/v1/chat/completions",
+          "reasoning_tokens": null,
+          "response_type": "normal",
+          "route": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-chat",
+          "status_code": 200,
+          "total_token": 6820
+        },
+        "modelfusion_execution": {
+          "call_id": "50b7f9eb-aa17-4ee8-bf58-de6f57e0aa71",
+          "release_id": "01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48",
+          "attempts": [
+            {
+              "upstream_request_id": "0e62b084-157f-9f19-a222-599cd321f793",
+              "sent_at": "2026-11-19T15:14:43.577394Z",
+              "attempt_id": "3511af15-b7a4-4aa8-a998-62c0b9446e3d"
+            }
+          ],
+          "fact_gap": false,
+          "rejected": false
+        }
+      },
+      "343d13dd-65bd-42ce-974a-85219bfd468c": {
+        "response_code": "200",
+        "response_code_details": "via_upstream",
+        "response_flags": "-",
+        "route_name": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-chat",
+        "path": "/compatible-mode/v1/chat/completions",
+        "authority": "dashscope.aliyuncs.com",
+        "duration_ms": "898",
+        "bytes_received": "31979",
+        "bytes_sent": "752",
+        "ai_log": {
+          "cached_tokens": 7680,
+          "chat_id": "chatcmpl_pf_5c29a990a6c3e1e7da0df2bf0c782bc5",
+          "chat_round": 2,
+          "error_class": "none",
+          "input_token": 7683,
+          "input_token_details": "{\"cached_tokens\":7680}",
+          "latency_ms": 897,
+          "llm_service_duration": 897,
+          "method": "POST",
+          "model": "cir-glm-5-3",
+          "operation": "openai/v1/chatcompletions",
+          "output_token": 49,
+          "output_token_details": null,
+          "path": "/v1/chat/completions",
+          "reasoning_tokens": null,
+          "response_type": "normal",
+          "route": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-chat",
+          "status_code": 200,
+          "total_token": 7732
+        },
+        "modelfusion_execution": {
+          "call_id": "343d13dd-65bd-42ce-974a-85219bfd468c",
+          "release_id": "01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48",
+          "attempts": [
+            {
+              "upstream_request_id": "06ee9d77-d80b-97dd-aa8a-79b7d15dcc40",
+              "sent_at": "2026-11-19T15:14:44.700674Z",
+              "attempt_id": "933ba533-3f39-4262-a9aa-050652bf86c7"
+            }
+          ],
+          "fact_gap": false,
+          "rejected": false
+        }
+      },
+      "0f8410f5-88b5-439e-b57f-40fd5b7d3bba": {
+        "response_code": "200",
+        "response_code_details": "via_upstream",
+        "response_flags": "-",
+        "route_name": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-chat",
+        "path": "/compatible-mode/v1/chat/completions",
+        "authority": "dashscope.aliyuncs.com",
+        "duration_ms": "1340",
+        "bytes_received": "32018",
+        "bytes_sent": "7455",
+        "ai_log": {
+          "cached_tokens": 6656,
+          "chat_id": "chatcmpl_pf_a39f1a9cded083cd8de0765612f622ef",
+          "chat_round": 2,
+          "error_class": "none",
+          "input_token": 7683,
+          "input_token_details": "{\"cached_tokens\":6656}",
+          "latency_ms": 1340,
+          "llm_first_token_duration": 571,
+          "llm_service_duration": 1340,
+          "method": "POST",
+          "model": "cir-glm-5-3",
+          "operation": "openai/v1/chatcompletions",
+          "output_token": 49,
+          "output_token_details": null,
+          "path": "/v1/chat/completions",
+          "reasoning_tokens": null,
+          "response_type": "stream",
+          "route": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-chat",
+          "status_code": 200,
+          "total_token": 7732
+        },
+        "modelfusion_execution": {
+          "call_id": "0f8410f5-88b5-439e-b57f-40fd5b7d3bba",
+          "release_id": "01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48",
+          "attempts": [
+            {
+              "upstream_request_id": "c3a38138-6b2d-9852-b626-7f698d92e49a",
+              "sent_at": "2026-11-19T15:14:44.663746Z",
+              "attempt_id": "6e6fdfe8-8290-499c-a610-450eb1fe5f42"
+            }
+          ],
+          "fact_gap": false,
+          "rejected": false
+        }
+      },
+      "23cb8c86-f8ec-419c-95fa-7b697cc0cde0": {
+        "response_code": "200",
+        "response_code_details": "via_upstream",
+        "response_flags": "-",
+        "route_name": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-responses",
+        "path": "/compatible-mode/v1/responses",
+        "authority": "dashscope.aliyuncs.com",
+        "duration_ms": "1421",
+        "bytes_received": "27521",
+        "bytes_sent": "24187",
+        "ai_log": {
+          "cached_tokens": 0,
+          "chat_id": "resp_pf_462a7f9c1063dcf3e261a92eea668048",
+          "chat_round": 0,
+          "error_class": "none",
+          "input_token": 6790,
+          "input_token_details": "{\"cached_tokens\":0}",
+          "latency_ms": 1420,
+          "llm_first_token_duration": 494,
+          "llm_service_duration": 1420,
+          "method": "POST",
+          "model": "cir-glm-5-3",
+          "operation": "openai/v1/responses",
+          "output_token": 102,
+          "output_token_details": null,
+          "path": "/v1/responses",
+          "reasoning_tokens": null,
+          "response_type": "stream",
+          "route": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-responses",
+          "status_code": 200,
+          "total_token": 6892
+        },
+        "modelfusion_execution": {
+          "call_id": "23cb8c86-f8ec-419c-95fa-7b697cc0cde0",
+          "release_id": "01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48",
+          "attempts": [
+            {
+              "upstream_request_id": "99dc2e8e-7321-93ba-b286-4e0e8f6aafb7",
+              "sent_at": "2026-11-19T15:14:45.598028Z",
+              "attempt_id": "ade9682a-50a3-4a20-a996-2c2aa58c9b85"
+            }
+          ],
+          "fact_gap": false,
+          "rejected": false
+        }
+      },
+      "2f3e0b91-2bd5-454e-8cd0-15b4a2e4d85e": {
+        "response_code": "200",
+        "response_code_details": "via_upstream",
+        "response_flags": "-",
+        "route_name": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-responses",
+        "path": "/compatible-mode/v1/responses",
+        "authority": "dashscope.aliyuncs.com",
+        "duration_ms": "1187",
+        "bytes_received": "27522",
+        "bytes_sent": "2977",
+        "ai_log": {
+          "cached_tokens": 6656,
+          "chat_id": "resp_pf_13f1e3f20282b1ec5267a2d07fa2dde2",
+          "chat_round": 0,
+          "error_class": "none",
+          "input_token": 6790,
+          "input_token_details": "{\"cached_tokens\":6656}",
+          "latency_ms": 1187,
+          "llm_service_duration": 1187,
+          "method": "POST",
+          "model": "cir-glm-5-3",
+          "operation": "openai/v1/responses",
+          "output_token": 57,
+          "output_token_details": null,
+          "path": "/v1/responses",
+          "reasoning_tokens": null,
+          "response_type": "normal",
+          "route": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-responses",
+          "status_code": 200,
+          "total_token": 6847
+        },
+        "modelfusion_execution": {
+          "call_id": "2f3e0b91-2bd5-454e-8cd0-15b4a2e4d85e",
+          "release_id": "01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48",
+          "attempts": [
+            {
+              "upstream_request_id": "323fbec9-2ccd-950d-afbb-de72cfdca64a",
+              "sent_at": "2026-11-19T15:14:46.003415Z",
+              "attempt_id": "1c2d1a2d-83ac-4d5b-864d-d9debbf6bfa7"
+            }
+          ],
+          "fact_gap": false,
+          "rejected": false
+        }
+      },
+      "f17f0030-94c8-4e0e-bc8e-2c4bfbb7113d": {
+        "response_code": "200",
+        "response_code_details": "via_upstream",
+        "response_flags": "-",
+        "route_name": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-responses",
+        "path": "/compatible-mode/v1/responses",
+        "authority": "dashscope.aliyuncs.com",
+        "duration_ms": "1238",
+        "bytes_received": "31970",
+        "bytes_sent": "2739",
+        "ai_log": {
+          "cached_tokens": 6656,
+          "chat_id": "resp_pf_98e136e069527721967e3fda59ee7de2",
+          "chat_round": 0,
+          "error_class": "none",
+          "input_token": 7710,
+          "input_token_details": "{\"cached_tokens\":6656}",
+          "latency_ms": 1237,
+          "llm_service_duration": 1237,
+          "method": "POST",
+          "model": "cir-glm-5-3",
+          "operation": "openai/v1/responses",
+          "output_token": 26,
+          "output_token_details": null,
+          "path": "/v1/responses",
+          "reasoning_tokens": null,
+          "response_type": "normal",
+          "route": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-responses",
+          "status_code": 200,
+          "total_token": 7736
+        },
+        "modelfusion_execution": {
+          "call_id": "f17f0030-94c8-4e0e-bc8e-2c4bfbb7113d",
+          "release_id": "01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48",
+          "attempts": [
+            {
+              "upstream_request_id": "6129711f-83d7-974b-852f-661dce3f6016",
+              "sent_at": "2026-11-19T15:14:47.199344Z",
+              "attempt_id": "ca60b700-1423-412b-b50e-535e2788f888"
+            }
+          ],
+          "fact_gap": false,
+          "rejected": false
+        }
+      },
+      "002de765-2586-4e1f-9215-a7fe25653a8d": {
+        "response_code": "200",
+        "response_code_details": "via_upstream",
+        "response_flags": "-",
+        "route_name": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-responses",
+        "path": "/compatible-mode/v1/responses",
+        "authority": "dashscope.aliyuncs.com",
+        "duration_ms": "1413",
+        "bytes_received": "32158",
+        "bytes_sent": "19539",
+        "ai_log": {
+          "cached_tokens": 6656,
+          "chat_id": "resp_pf_77026ad08866cd7cd34177b31401d1f8",
+          "chat_round": 0,
+          "error_class": "none",
+          "input_token": 7731,
+          "input_token_details": "{\"cached_tokens\":6656}",
+          "latency_ms": 1412,
+          "llm_first_token_duration": 734,
+          "llm_service_duration": 1412,
+          "method": "POST",
+          "model": "cir-glm-5-3",
+          "operation": "openai/v1/responses",
+          "output_token": 69,
+          "output_token_details": null,
+          "path": "/v1/responses",
+          "reasoning_tokens": null,
+          "response_type": "stream",
+          "route": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-responses",
+          "status_code": 200,
+          "total_token": 7800
+        },
+        "modelfusion_execution": {
+          "call_id": "002de765-2586-4e1f-9215-a7fe25653a8d",
+          "release_id": "01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48",
+          "attempts": [
+            {
+              "upstream_request_id": "4ac65a4b-ec9b-9142-b425-5acff533126e",
+              "sent_at": "2026-11-19T15:14:47.026549Z",
+              "attempt_id": "5d75a067-dd46-47f3-aea8-f2b1a4e4905e"
+            }
+          ],
+          "fact_gap": false,
+          "rejected": false
+        }
+      },
+      "7531b54c-1469-4386-b964-43c67c8ac2aa": {
+        "response_code": "200",
+        "response_code_details": "via_upstream",
+        "response_flags": "-",
+        "route_name": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-messages",
+        "path": "/apps/anthropic/v1/messages",
+        "authority": "dashscope.aliyuncs.com",
+        "duration_ms": "1219",
+        "bytes_received": "27466",
+        "bytes_sent": "578",
+        "ai_log": {
+          "cached_tokens": 6656,
+          "chat_id": "msg_pf_ff0473ae8fe13810ac92e5771a6a0532",
+          "chat_round": 1,
+          "error_class": "none",
+          "input_token": 6759,
+          "input_token_details": "{\"cached_tokens\":6656}",
+          "latency_ms": 1218,
+          "llm_service_duration": 1218,
+          "method": "POST",
+          "model": "cir-glm-5-3",
+          "operation": "anthropic/v1/messages",
+          "output_token": 56,
+          "output_token_details": null,
+          "path": "/v1/messages",
+          "reasoning_tokens": null,
+          "response_type": "normal",
+          "route": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-messages",
+          "status_code": 200,
+          "total_token": 6815
+        },
+        "modelfusion_execution": {
+          "call_id": "7531b54c-1469-4386-b964-43c67c8ac2aa",
+          "release_id": "01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48",
+          "attempts": [
+            {
+              "upstream_request_id": "2da83c96-03a7-9f02-8804-6951191403ea",
+              "sent_at": "2026-11-19T15:14:48.453976Z",
+              "attempt_id": "fdb19207-26a3-4c78-93fb-8604d4f32872"
+            }
+          ],
+          "fact_gap": false,
+          "rejected": false
+        }
+      },
+      "6959a244-65b9-4a78-bd02-7d4d3c42df0f": {
+        "response_code": "200",
+        "response_code_details": "via_upstream",
+        "response_flags": "-",
+        "route_name": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-messages",
+        "path": "/apps/anthropic/v1/messages",
+        "authority": "dashscope.aliyuncs.com",
+        "duration_ms": "1241",
+        "bytes_received": "27465",
+        "bytes_sent": "4981",
+        "ai_log": {
+          "cached_tokens": 0,
+          "chat_round": 1,
+          "error_class": "none",
+          "input_token": 6759,
+          "input_token_details": "{\"cached_tokens\":0}",
+          "latency_ms": 1240,
+          "llm_first_token_duration": 607,
+          "llm_service_duration": 1240,
+          "method": "POST",
+          "model": "cir-glm-5-3",
+          "operation": "anthropic/v1/messages",
+          "output_token": 56,
+          "output_token_details": null,
+          "path": "/v1/messages",
+          "provider_usage": {
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "input_tokens": 6759,
+            "output_tokens": 56
+          },
+          "reasoning_tokens": null,
+          "response_type": "stream",
+          "route": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-messages",
+          "status_code": 200,
+          "total_token": 6815
+        },
+        "modelfusion_execution": {
+          "call_id": "6959a244-65b9-4a78-bd02-7d4d3c42df0f",
+          "release_id": "01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48",
+          "attempts": [
+            {
+              "upstream_request_id": "d01e693b-2a0e-972f-b424-1af8756a9e2d",
+              "sent_at": "2026-11-19T15:14:48.43161Z",
+              "attempt_id": "e4902c83-801c-4ba9-a2f6-4f5b9f60988c"
+            }
+          ],
+          "fact_gap": false,
+          "rejected": false
+        }
+      },
+      "334c62fa-f2f9-4dd3-bc5e-f935f367055c": {
+        "response_code": "200",
+        "response_code_details": "via_upstream",
+        "response_flags": "-",
+        "route_name": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-messages",
+        "path": "/apps/anthropic/v1/messages",
+        "authority": "dashscope.aliyuncs.com",
+        "duration_ms": "1256",
+        "bytes_received": "32001",
+        "bytes_sent": "585",
+        "ai_log": {
+          "cached_tokens": 6656,
+          "chat_id": "msg_pf_7c2238a6567d889c1aad5ed99e7e51bc",
+          "chat_round": 2,
+          "error_class": "none",
+          "input_token": 7697,
+          "input_token_details": "{\"cached_tokens\":6656}",
+          "latency_ms": 1256,
+          "llm_service_duration": 1256,
+          "method": "POST",
+          "model": "cir-glm-5-3",
+          "operation": "anthropic/v1/messages",
+          "output_token": 49,
+          "output_token_details": null,
+          "path": "/v1/messages",
+          "reasoning_tokens": null,
+          "response_type": "normal",
+          "route": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-messages",
+          "status_code": 200,
+          "total_token": 7746
+        },
+        "modelfusion_execution": {
+          "call_id": "334c62fa-f2f9-4dd3-bc5e-f935f367055c",
+          "release_id": "01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48",
+          "attempts": [
+            {
+              "upstream_request_id": "c05880f4-19bd-9cc9-a5a3-3761cf404847",
+              "sent_at": "2026-11-19T15:14:49.689254Z",
+              "attempt_id": "6a9b1b23-f93b-4797-842d-ffea87ad7bc1"
+            }
+          ],
+          "fact_gap": false,
+          "rejected": false
+        }
+      },
+      "ec16b5b8-f211-4620-929d-14920cd9f951": {
+        "response_code": "200",
+        "response_code_details": "via_upstream",
+        "response_flags": "-",
+        "route_name": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-messages",
+        "path": "/apps/anthropic/v1/messages",
+        "authority": "dashscope.aliyuncs.com",
+        "duration_ms": "1262",
+        "bytes_received": "32000",
+        "bytes_sent": "4458",
+        "ai_log": {
+          "cached_tokens": 7680,
+          "chat_round": 2,
+          "error_class": "none",
+          "input_token": 7697,
+          "input_token_details": "{\"cached_tokens\":7680}",
+          "latency_ms": 1261,
+          "llm_first_token_duration": 699,
+          "llm_service_duration": 1261,
+          "method": "POST",
+          "model": "cir-glm-5-3",
+          "operation": "anthropic/v1/messages",
+          "output_token": 49,
+          "output_token_details": null,
+          "path": "/v1/messages",
+          "provider_usage": {
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 7680,
+            "input_tokens": 17,
+            "output_tokens": 49
+          },
+          "reasoning_tokens": null,
+          "response_type": "stream",
+          "route": "rel-01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48-text-messages",
+          "status_code": 200,
+          "total_token": 7746
+        },
+        "modelfusion_execution": {
+          "call_id": "ec16b5b8-f211-4620-929d-14920cd9f951",
+          "release_id": "01a1f44e-659c-7fd1-9ca2-fdbe8c8d3f48",
+          "attempts": [
+            {
+              "upstream_request_id": "2abc2254-c028-9f50-b9de-89b5ee545f98",
+              "sent_at": "2026-11-19T15:14:49.679935Z",
+              "attempt_id": "39560113-9c6e-4e0a-90e3-c20c498a12d6"
+            }
+          ],
+          "fact_gap": false,
+          "rejected": false
+        }
+      }
+    },
+    "db_facts_by_call_id": {
+      "d0c5f333-b06a-4d80-9e90-c71773260172": [
+        {
+          "observation_id": "01a1f45f-d971-77e3-bb83-79c3743d2614",
+          "producer_role": "router_observer",
+          "kind": "upstream_attempt",
+          "state": "accepted",
+          "call_id": "d0c5f333-b06a-4d80-9e90-c71773260172",
+          "http_status": 200,
+          "body_complete": true,
+          "execution_result": "succeeded",
+          "delivery_state": null,
+          "usage_source": "provider",
+          "usage_status": "reported",
+          "usage_quantities": {
+            "input": "6763",
+            "output": "56",
+            "cache_hit": "0",
+            "cache_miss": "6763",
+            "thinking_mode": "1",
+            "cache_read_mode": "0",
+            "reasoning_tokens": "18",
+            "cache_write_inapplicable": "1"
+          },
+          "evidence_refs": [
+            "router:df0f90d1-730c-47d5-9f6c-d916f2ea652d:upstream-response",
+            "bailian-request:ca40de3f-75a7-9712-b159-c8fe27b96e79",
+            "bailian-attempt:df0f90d1-730c-47d5-9f6c-d916f2ea652d",
+            "bailian-cache:implicit",
+            "response-body:sha256:39414c332cb7774b4490ebe798ce549a27aa1cec0d3c2c7089a28561ae5ddbe3"
+          ]
+        },
+        {
+          "observation_id": "01a1f45f-d985-7fa1-9f84-eed154a0f814",
+          "producer_role": "ai_proxy",
+          "kind": "call_delivery",
+          "state": "accepted",
+          "call_id": "d0c5f333-b06a-4d80-9e90-c71773260172",
+          "http_status": null,
+          "body_complete": null,
+          "execution_result": null,
+          "delivery_state": "succeeded",
+          "usage_source": "provider",
+          "usage_status": "reported",
+          "usage_quantities": {
+            "input": "6763",
+            "output": "56",
+            "cache_hit": "0",
+            "cache_miss": "6763",
+            "thinking_mode": "1",
+            "cache_read_mode": "0",
+            "reasoning_tokens": "18",
+            "cache_write_inapplicable": "1"
+          },
+          "evidence_refs": [
+            "router:df0f90d1-730c-47d5-9f6c-d916f2ea652d:upstream-response",
+            "bailian-request:ca40de3f-75a7-9712-b159-c8fe27b96e79",
+            "bailian-attempt:df0f90d1-730c-47d5-9f6c-d916f2ea652d",
+            "bailian-cache:implicit",
+            "response-body:sha256:39414c332cb7774b4490ebe798ce549a27aa1cec0d3c2c7089a28561ae5ddbe3"
+          ]
+        }
+      ],
+      "50b7f9eb-aa17-4ee8-bf58-de6f57e0aa71": [
+        {
+          "observation_id": "01a1f45f-dbe5-7bc1-bdc9-e6aa6117df77",
+          "producer_role": "router_observer",
+          "kind": "upstream_attempt",
+          "state": "accepted",
+          "call_id": "50b7f9eb-aa17-4ee8-bf58-de6f57e0aa71",
+          "http_status": 200,
+          "body_complete": true,
+          "execution_result": "succeeded",
+          "delivery_state": null,
+          "usage_source": "provider",
+          "usage_status": "reported",
+          "usage_quantities": {
+            "input": "6763",
+            "output": "57",
+            "cache_hit": "6656",
+            "cache_miss": "107",
+            "thinking_mode": "1",
+            "cache_read_mode": "0",
+            "reasoning_tokens": "19",
+            "cache_write_inapplicable": "1"
+          },
+          "evidence_refs": [
+            "router:3511af15-b7a4-4aa8-a998-62c0b9446e3d:status:200",
+            "bailian-request:0e62b084-157f-9f19-a222-599cd321f793",
+            "bailian-attempt:3511af15-b7a4-4aa8-a998-62c0b9446e3d",
+            "bailian-cache:implicit",
+            "response-body:sha256:9315fbb1fe791c6fc6d0bf9cb63f927e07c8320086b48d7fd3ae2b07c8638d58"
+          ]
+        },
+        {
+          "observation_id": "01a1f45f-dbfc-7813-8eb7-7ff381de96f9",
+          "producer_role": "ai_proxy",
+          "kind": "call_delivery",
+          "state": "accepted",
+          "call_id": "50b7f9eb-aa17-4ee8-bf58-de6f57e0aa71",
+          "http_status": null,
+          "body_complete": null,
+          "execution_result": null,
+          "delivery_state": "succeeded",
+          "usage_source": "provider",
+          "usage_status": "reported",
+          "usage_quantities": {
+            "input": "6763",
+            "output": "57",
+            "cache_hit": "6656",
+            "cache_miss": "107",
+            "thinking_mode": "1",
+            "cache_read_mode": "0",
+            "reasoning_tokens": "19",
+            "cache_write_inapplicable": "1"
+          },
+          "evidence_refs": [
+            "router:3511af15-b7a4-4aa8-a998-62c0b9446e3d:status:200",
+            "bailian-request:0e62b084-157f-9f19-a222-599cd321f793",
+            "bailian-attempt:3511af15-b7a4-4aa8-a998-62c0b9446e3d",
+            "bailian-cache:implicit",
+            "response-body:sha256:9315fbb1fe791c6fc6d0bf9cb63f927e07c8320086b48d7fd3ae2b07c8638d58"
+          ]
+        }
+      ],
+      "343d13dd-65bd-42ce-974a-85219bfd468c": [
+        {
+          "observation_id": "01a1f45f-df1e-78a2-bb40-c707e3452bbd",
+          "producer_role": "router_observer",
+          "kind": "upstream_attempt",
+          "state": "accepted",
+          "call_id": "343d13dd-65bd-42ce-974a-85219bfd468c",
+          "http_status": 200,
+          "body_complete": true,
+          "execution_result": "succeeded",
+          "delivery_state": null,
+          "usage_source": "provider",
+          "usage_status": "reported",
+          "usage_quantities": {
+            "input": "7683",
+            "output": "49",
+            "cache_hit": "7680",
+            "cache_miss": "3",
+            "thinking_mode": "1",
+            "cache_read_mode": "0",
+            "reasoning_tokens": "23",
+            "cache_write_inapplicable": "1"
+          },
+          "evidence_refs": [
+            "router:933ba533-3f39-4262-a9aa-050652bf86c7:status:200",
+            "bailian-request:06ee9d77-d80b-97dd-aa8a-79b7d15dcc40",
+            "bailian-attempt:933ba533-3f39-4262-a9aa-050652bf86c7",
+            "bailian-cache:implicit",
+            "response-body:sha256:fa9cdc9fd076d8a87250f495aea39cb113b8c5ad75b565589d87b942861c2f37"
+          ]
+        },
+        {
+          "observation_id": "01a1f45f-df48-7982-abe5-c9f36f818b55",
+          "producer_role": "ai_proxy",
+          "kind": "call_delivery",
+          "state": "accepted",
+          "call_id": "343d13dd-65bd-42ce-974a-85219bfd468c",
+          "http_status": null,
+          "body_complete": null,
+          "execution_result": null,
+          "delivery_state": "succeeded",
+          "usage_source": "provider",
+          "usage_status": "reported",
+          "usage_quantities": {
+            "input": "7683",
+            "output": "49",
+            "cache_hit": "7680",
+            "cache_miss": "3",
+            "thinking_mode": "1",
+            "cache_read_mode": "0",
+            "reasoning_tokens": "23",
+            "cache_write_inapplicable": "1"
+          },
+          "evidence_refs": [
+            "router:933ba533-3f39-4262-a9aa-050652bf86c7:status:200",
+            "bailian-request:06ee9d77-d80b-97dd-aa8a-79b7d15dcc40",
+            "bailian-attempt:933ba533-3f39-4262-a9aa-050652bf86c7",
+            "bailian-cache:implicit",
+            "response-body:sha256:fa9cdc9fd076d8a87250f495aea39cb113b8c5ad75b565589d87b942861c2f37"
+          ]
+        }
+      ],
+      "0f8410f5-88b5-439e-b57f-40fd5b7d3bba": [
+        {
+          "observation_id": "01a1f45f-e192-7801-ba40-025fe1769178",
+          "producer_role": "router_observer",
+          "kind": "upstream_attempt",
+          "state": "accepted",
+          "call_id": "0f8410f5-88b5-439e-b57f-40fd5b7d3bba",
+          "http_status": 200,
+          "body_complete": true,
+          "execution_result": "succeeded",
+          "delivery_state": null,
+          "usage_source": "provider",
+          "usage_status": "reported",
+          "usage_quantities": {
+            "input": "7683",
+            "output": "49",
+            "cache_hit": "6656",
+            "cache_miss": "1027",
+            "thinking_mode": "1",
+            "cache_read_mode": "0",
+            "reasoning_tokens": "23",
+            "cache_write_inapplicable": "1"
+          },
+          "evidence_refs": [
+            "router:6e6fdfe8-8290-499c-a610-450eb1fe5f42:upstream-response",
+            "bailian-request:c3a38138-6b2d-9852-b626-7f698d92e49a",
+            "bailian-attempt:6e6fdfe8-8290-499c-a610-450eb1fe5f42",
+            "bailian-cache:implicit",
+            "response-body:sha256:5665ee22535792801a543a0e5389e59f4c86b3d35140554341f9ad39be54f868"
+          ]
+        },
+        {
+          "observation_id": "01a1f45f-e19f-7231-8f36-ecd74617fff1",
+          "producer_role": "ai_proxy",
+          "kind": "call_delivery",
+          "state": "accepted",
+          "call_id": "0f8410f5-88b5-439e-b57f-40fd5b7d3bba",
+          "http_status": null,
+          "body_complete": null,
+          "execution_result": null,
+          "delivery_state": "succeeded",
+          "usage_source": "provider",
+          "usage_status": "reported",
+          "usage_quantities": {
+            "input": "7683",
+            "output": "49",
+            "cache_hit": "6656",
+            "cache_miss": "1027",
+            "thinking_mode": "1",
+            "cache_read_mode": "0",
+            "reasoning_tokens": "23",
+            "cache_write_inapplicable": "1"
+          },
+          "evidence_refs": [
+            "router:6e6fdfe8-8290-499c-a610-450eb1fe5f42:upstream-response",
+            "bailian-request:c3a38138-6b2d-9852-b626-7f698d92e49a",
+            "bailian-attempt:6e6fdfe8-8290-499c-a610-450eb1fe5f42",
+            "bailian-cache:implicit",
+            "response-body:sha256:5665ee22535792801a543a0e5389e59f4c86b3d35140554341f9ad39be54f868"
+          ]
+        }
+      ],
+      "23cb8c86-f8ec-419c-95fa-7b697cc0cde0": [
+        {
+          "observation_id": "01a1f45f-e480-7e90-85c8-12a358450edb",
+          "producer_role": "router_observer",
+          "kind": "upstream_attempt",
+          "state": "accepted",
+          "call_id": "23cb8c86-f8ec-419c-95fa-7b697cc0cde0",
+          "http_status": 200,
+          "body_complete": true,
+          "execution_result": "succeeded",
+          "delivery_state": null,
+          "usage_source": "provider",
+          "usage_status": "reported",
+          "usage_quantities": {
+            "input": "6790",
+            "output": "102",
+            "cache_hit": "0",
+            "cache_miss": "6790",
+            "cache_write": "0",
+            "thinking_mode": "1",
+            "cache_read_mode": "0",
+            "reasoning_tokens": "43"
+          },
+          "evidence_refs": [
+            "router:ade9682a-50a3-4a20-a996-2c2aa58c9b85:upstream-response",
+            "bailian-request:99dc2e8e-7321-93ba-b286-4e0e8f6aafb7",
+            "bailian-attempt:ade9682a-50a3-4a20-a996-2c2aa58c9b85",
+            "bailian-cache:implicit",
+            "response-body:sha256:b47ce3666ca5ce8a66b10b1ad49d0ccec8e7ca27141c72caef4ba70ebed674c4"
+          ]
+        },
+        {
+          "observation_id": "01a1f45f-e48c-7e62-8c29-e04b24b4074c",
+          "producer_role": "ai_proxy",
+          "kind": "call_delivery",
+          "state": "accepted",
+          "call_id": "23cb8c86-f8ec-419c-95fa-7b697cc0cde0",
+          "http_status": null,
+          "body_complete": null,
+          "execution_result": null,
+          "delivery_state": "succeeded",
+          "usage_source": "provider",
+          "usage_status": "reported",
+          "usage_quantities": {
+            "input": "6790",
+            "output": "102",
+            "cache_hit": "0",
+            "cache_miss": "6790",
+            "cache_write": "0",
+            "thinking_mode": "1",
+            "cache_read_mode": "0",
+            "reasoning_tokens": "43"
+          },
+          "evidence_refs": [
+            "router:ade9682a-50a3-4a20-a996-2c2aa58c9b85:upstream-response",
+            "bailian-request:99dc2e8e-7321-93ba-b286-4e0e8f6aafb7",
+            "bailian-attempt:ade9682a-50a3-4a20-a996-2c2aa58c9b85",
+            "bailian-cache:implicit",
+            "response-body:sha256:b47ce3666ca5ce8a66b10b1ad49d0ccec8e7ca27141c72caef4ba70ebed674c4"
+          ]
+        }
+      ],
+      "2f3e0b91-2bd5-454e-8cd0-15b4a2e4d85e": [
+        {
+          "observation_id": "01a1f45f-e4c6-7bc3-8dd3-7a230e56a0bf",
+          "producer_role": "router_observer",
+          "kind": "upstream_attempt",
+          "state": "accepted",
+          "call_id": "2f3e0b91-2bd5-454e-8cd0-15b4a2e4d85e",
+          "http_status": 200,
+          "body_complete": true,
+          "execution_result": "succeeded",
+          "delivery_state": null,
+          "usage_source": "provider",
+          "usage_status": "reported",
+          "usage_quantities": {
+            "input": "6790",
+            "output": "57",
+            "cache_hit": "6656",
+            "cache_miss": "134",
+            "cache_write": "0",
+            "thinking_mode": "1",
+            "cache_read_mode": "0",
+            "reasoning_tokens": "19"
+          },
+          "evidence_refs": [
+            "router:1c2d1a2d-83ac-4d5b-864d-d9debbf6bfa7:status:200",
+            "bailian-request:323fbec9-2ccd-950d-afbb-de72cfdca64a",
+            "bailian-attempt:1c2d1a2d-83ac-4d5b-864d-d9debbf6bfa7",
+            "bailian-cache:implicit",
+            "response-body:sha256:71900b8d471204b21f87becdf1451459ee6701ea6a4d9ad0d3376ea25e59ce39"
+          ]
+        },
+        {
+          "observation_id": "01a1f45f-e6eb-7170-805f-e8449280f3ff",
+          "producer_role": "ai_proxy",
+          "kind": "call_delivery",
+          "state": "accepted",
+          "call_id": "2f3e0b91-2bd5-454e-8cd0-15b4a2e4d85e",
+          "http_status": null,
+          "body_complete": null,
+          "execution_result": null,
+          "delivery_state": "succeeded",
+          "usage_source": "provider",
+          "usage_status": "reported",
+          "usage_quantities": {
+            "input": "6790",
+            "output": "57",
+            "cache_hit": "6656",
+            "cache_miss": "134",
+            "cache_write": "0",
+            "thinking_mode": "1",
+            "cache_read_mode": "0",
+            "reasoning_tokens": "19"
+          },
+          "evidence_refs": [
+            "router:1c2d1a2d-83ac-4d5b-864d-d9debbf6bfa7:status:200",
+            "bailian-request:323fbec9-2ccd-950d-afbb-de72cfdca64a",
+            "bailian-attempt:1c2d1a2d-83ac-4d5b-864d-d9debbf6bfa7",
+            "bailian-cache:implicit",
+            "response-body:sha256:71900b8d471204b21f87becdf1451459ee6701ea6a4d9ad0d3376ea25e59ce39"
+          ]
+        }
+      ],
+      "f17f0030-94c8-4e0e-bc8e-2c4bfbb7113d": [
+        {
+          "observation_id": "01a1f45f-e9e2-7b33-9421-437b96c43bed",
+          "producer_role": "router_observer",
+          "kind": "upstream_attempt",
+          "state": "accepted",
+          "call_id": "f17f0030-94c8-4e0e-bc8e-2c4bfbb7113d",
+          "http_status": 200,
+          "body_complete": true,
+          "execution_result": "succeeded",
+          "delivery_state": null,
+          "usage_source": "provider",
+          "usage_status": "reported",
+          "usage_quantities": {
+            "input": "7710",
+            "output": "26",
+            "cache_hit": "6656",
+            "cache_miss": "1054",
+            "cache_write": "0",
+            "thinking_mode": "0",
+            "cache_read_mode": "0",
+            "reasoning_tokens": "0"
+          },
+          "evidence_refs": [
+            "router:ca60b700-1423-412b-b50e-535e2788f888:status:200",
+            "bailian-request:6129711f-83d7-974b-852f-661dce3f6016",
+            "bailian-attempt:ca60b700-1423-412b-b50e-535e2788f888",
+            "bailian-cache:implicit",
+            "response-body:sha256:13f4d0dad2acff7cfb48ed387d4e52155171cd052e738e1aaefad61d59fa4e24"
+          ]
+        },
+        {
+          "observation_id": "01a1f45f-e9ed-7c53-8a1b-6fbce7eb294f",
+          "producer_role": "ai_proxy",
+          "kind": "call_delivery",
+          "state": "accepted",
+          "call_id": "f17f0030-94c8-4e0e-bc8e-2c4bfbb7113d",
+          "http_status": null,
+          "body_complete": null,
+          "execution_result": null,
+          "delivery_state": "succeeded",
+          "usage_source": "provider",
+          "usage_status": "reported",
+          "usage_quantities": {
+            "input": "7710",
+            "output": "26",
+            "cache_hit": "6656",
+            "cache_miss": "1054",
+            "cache_write": "0",
+            "thinking_mode": "0",
+            "cache_read_mode": "0",
+            "reasoning_tokens": "0"
+          },
+          "evidence_refs": [
+            "router:ca60b700-1423-412b-b50e-535e2788f888:status:200",
+            "bailian-request:6129711f-83d7-974b-852f-661dce3f6016",
+            "bailian-attempt:ca60b700-1423-412b-b50e-535e2788f888",
+            "bailian-cache:implicit",
+            "response-body:sha256:13f4d0dad2acff7cfb48ed387d4e52155171cd052e738e1aaefad61d59fa4e24"
+          ]
+        }
+      ],
+      "002de765-2586-4e1f-9215-a7fe25653a8d": [
+        {
+          "observation_id": "01a1f45f-ea05-75f0-86e2-8f3a585476d5",
+          "producer_role": "router_observer",
+          "kind": "upstream_attempt",
+          "state": "accepted",
+          "call_id": "002de765-2586-4e1f-9215-a7fe25653a8d",
+          "http_status": 200,
+          "body_complete": true,
+          "execution_result": "succeeded",
+          "delivery_state": null,
+          "usage_source": "provider",
+          "usage_status": "reported",
+          "usage_quantities": {
+            "input": "7731",
+            "output": "69",
+            "cache_hit": "6656",
+            "cache_miss": "1075",
+            "cache_write": "0",
+            "thinking_mode": "1",
+            "cache_read_mode": "0",
+            "reasoning_tokens": "23"
+          },
+          "evidence_refs": [
+            "router:5d75a067-dd46-47f3-aea8-f2b1a4e4905e:upstream-response",
+            "bailian-request:4ac65a4b-ec9b-9142-b425-5acff533126e",
+            "bailian-attempt:5d75a067-dd46-47f3-aea8-f2b1a4e4905e",
+            "bailian-cache:implicit",
+            "response-body:sha256:0637cbc7746e153d1e5900058ad9f4826852a255436d363cba2e28d7bf651a88"
+          ]
+        },
+        {
+          "observation_id": "01a1f45f-ea2c-7742-ad13-f74f161b3fd6",
+          "producer_role": "ai_proxy",
+          "kind": "call_delivery",
+          "state": "accepted",
+          "call_id": "002de765-2586-4e1f-9215-a7fe25653a8d",
+          "http_status": null,
+          "body_complete": null,
+          "execution_result": null,
+          "delivery_state": "succeeded",
+          "usage_source": "provider",
+          "usage_status": "reported",
+          "usage_quantities": {
+            "input": "7731",
+            "output": "69",
+            "cache_hit": "6656",
+            "cache_miss": "1075",
+            "cache_write": "0",
+            "thinking_mode": "1",
+            "cache_read_mode": "0",
+            "reasoning_tokens": "23"
+          },
+          "evidence_refs": [
+            "router:5d75a067-dd46-47f3-aea8-f2b1a4e4905e:upstream-response",
+            "bailian-request:4ac65a4b-ec9b-9142-b425-5acff533126e",
+            "bailian-attempt:5d75a067-dd46-47f3-aea8-f2b1a4e4905e",
+            "bailian-cache:implicit",
+            "response-body:sha256:0637cbc7746e153d1e5900058ad9f4826852a255436d363cba2e28d7bf651a88"
+          ]
+        }
+      ],
+      "7531b54c-1469-4386-b964-43c67c8ac2aa": [
+        {
+          "observation_id": "01a1f45f-ecc4-7dd1-ba94-e44afa31ea89",
+          "producer_role": "router_observer",
+          "kind": "upstream_attempt",
+          "state": "accepted",
+          "call_id": "7531b54c-1469-4386-b964-43c67c8ac2aa",
+          "http_status": 200,
+          "body_complete": true,
+          "execution_result": "succeeded",
+          "delivery_state": null,
+          "usage_source": "provider",
+          "usage_status": "reported",
+          "usage_quantities": {
+            "input": "6759",
+            "output": "56",
+            "cache_hit": "6656",
+            "cache_miss": "103",
+            "cache_write": "0",
+            "thinking_mode": "1",
+            "cache_read_mode": "1"
+          },
+          "evidence_refs": [
+            "router:fdb19207-26a3-4c78-93fb-8604d4f32872:status:200",
+            "bailian-request:2da83c96-03a7-9f02-8804-6951191403ea",
+            "bailian-attempt:fdb19207-26a3-4c78-93fb-8604d4f32872",
+            "bailian-cache:explicit",
+            "response-body:sha256:c2b0cb3db48dc77c9127c48484f98911b64b31298753e049bb6d0b703f40fbcc"
+          ]
+        },
+        {
+          "observation_id": "01a1f45f-ecd3-7320-a82f-2d45ccdf4d78",
+          "producer_role": "ai_proxy",
+          "kind": "call_delivery",
+          "state": "accepted",
+          "call_id": "7531b54c-1469-4386-b964-43c67c8ac2aa",
+          "http_status": null,
+          "body_complete": null,
+          "execution_result": null,
+          "delivery_state": "succeeded",
+          "usage_source": "provider",
+          "usage_status": "reported",
+          "usage_quantities": {
+            "input": "6759",
+            "output": "56",
+            "cache_hit": "6656",
+            "cache_miss": "103",
+            "cache_write": "0",
+            "thinking_mode": "1",
+            "cache_read_mode": "1"
+          },
+          "evidence_refs": [
+            "router:fdb19207-26a3-4c78-93fb-8604d4f32872:status:200",
+            "bailian-request:2da83c96-03a7-9f02-8804-6951191403ea",
+            "bailian-attempt:fdb19207-26a3-4c78-93fb-8604d4f32872",
+            "bailian-cache:explicit",
+            "response-body:sha256:c2b0cb3db48dc77c9127c48484f98911b64b31298753e049bb6d0b703f40fbcc"
+          ]
+        }
+      ],
+      "6959a244-65b9-4a78-bd02-7d4d3c42df0f": [
+        {
+          "observation_id": "01a1f45f-ece3-7e81-96c4-1ab244f3eef0",
+          "producer_role": "router_observer",
+          "kind": "upstream_attempt",
+          "state": "accepted",
+          "call_id": "6959a244-65b9-4a78-bd02-7d4d3c42df0f",
+          "http_status": 200,
+          "body_complete": true,
+          "execution_result": "succeeded",
+          "delivery_state": null,
+          "usage_source": "provider",
+          "usage_status": "reported",
+          "usage_quantities": {
+            "input": "6759",
+            "output": "56",
+            "cache_hit": "0",
+            "cache_miss": "6759",
+            "cache_write": "0",
+            "thinking_mode": "1",
+            "cache_read_mode": "1"
+          },
+          "evidence_refs": [
+            "router:e4902c83-801c-4ba9-a2f6-4f5b9f60988c:upstream-response",
+            "bailian-request:d01e693b-2a0e-972f-b424-1af8756a9e2d",
+            "bailian-attempt:e4902c83-801c-4ba9-a2f6-4f5b9f60988c",
+            "bailian-cache:explicit",
+            "response-body:sha256:cf1881fa5f0633d5d3bcc24d99bcb564b88fab535a89ed26119287bbe7e6a2f6"
+          ]
+        },
+        {
+          "observation_id": "01a1f45f-ecef-7480-bd1a-3801e5172180",
+          "producer_role": "ai_proxy",
+          "kind": "call_delivery",
+          "state": "accepted",
+          "call_id": "6959a244-65b9-4a78-bd02-7d4d3c42df0f",
+          "http_status": null,
+          "body_complete": null,
+          "execution_result": null,
+          "delivery_state": "succeeded",
+          "usage_source": "provider",
+          "usage_status": "reported",
+          "usage_quantities": {
+            "input": "6759",
+            "output": "56",
+            "cache_hit": "0",
+            "cache_miss": "6759",
+            "cache_write": "0",
+            "thinking_mode": "1",
+            "cache_read_mode": "1"
+          },
+          "evidence_refs": [
+            "router:e4902c83-801c-4ba9-a2f6-4f5b9f60988c:upstream-response",
+            "bailian-request:d01e693b-2a0e-972f-b424-1af8756a9e2d",
+            "bailian-attempt:e4902c83-801c-4ba9-a2f6-4f5b9f60988c",
+            "bailian-cache:explicit",
+            "response-body:sha256:cf1881fa5f0633d5d3bcc24d99bcb564b88fab535a89ed26119287bbe7e6a2f6"
+          ]
+        }
+      ],
+      "334c62fa-f2f9-4dd3-bc5e-f935f367055c": [
+        {
+          "observation_id": "01a1f45f-f45b-7ba0-a9b5-93428a7213c1",
+          "producer_role": "router_observer",
+          "kind": "upstream_attempt",
+          "state": "accepted",
+          "call_id": "334c62fa-f2f9-4dd3-bc5e-f935f367055c",
+          "http_status": 200,
+          "body_complete": true,
+          "execution_result": "succeeded",
+          "delivery_state": null,
+          "usage_source": "provider",
+          "usage_status": "reported",
+          "usage_quantities": {
+            "input": "7697",
+            "output": "49",
+            "cache_hit": "6656",
+            "cache_miss": "1041",
+            "cache_write": "0",
+            "thinking_mode": "1",
+            "cache_read_mode": "1"
+          },
+          "evidence_refs": [
+            "router:6a9b1b23-f93b-4797-842d-ffea87ad7bc1:status:200",
+            "bailian-request:c05880f4-19bd-9cc9-a5a3-3761cf404847",
+            "bailian-attempt:6a9b1b23-f93b-4797-842d-ffea87ad7bc1",
+            "bailian-cache:explicit",
+            "response-body:sha256:1346b14b7be30b754619dcbccae4eeb5d7f3a515a6404baafbd95b401fdb3e5f"
+          ]
+        },
+        {
+          "observation_id": "01a1f45f-f46d-7c22-bea8-0e934f448c47",
+          "producer_role": "ai_proxy",
+          "kind": "call_delivery",
+          "state": "accepted",
+          "call_id": "334c62fa-f2f9-4dd3-bc5e-f935f367055c",
+          "http_status": null,
+          "body_complete": null,
+          "execution_result": null,
+          "delivery_state": "succeeded",
+          "usage_source": "provider",
+          "usage_status": "reported",
+          "usage_quantities": {
+            "input": "7697",
+            "output": "49",
+            "cache_hit": "6656",
+            "cache_miss": "1041",
+            "cache_write": "0",
+            "thinking_mode": "1",
+            "cache_read_mode": "1"
+          },
+          "evidence_refs": [
+            "router:6a9b1b23-f93b-4797-842d-ffea87ad7bc1:status:200",
+            "bailian-request:c05880f4-19bd-9cc9-a5a3-3761cf404847",
+            "bailian-attempt:6a9b1b23-f93b-4797-842d-ffea87ad7bc1",
+            "bailian-cache:explicit",
+            "response-body:sha256:1346b14b7be30b754619dcbccae4eeb5d7f3a515a6404baafbd95b401fdb3e5f"
+          ]
+        }
+      ],
+      "ec16b5b8-f211-4620-929d-14920cd9f951": [
+        {
+          "observation_id": "01a1f45f-f484-7763-b31b-6ee5966993e8",
+          "producer_role": "router_observer",
+          "kind": "upstream_attempt",
+          "state": "accepted",
+          "call_id": "ec16b5b8-f211-4620-929d-14920cd9f951",
+          "http_status": 200,
+          "body_complete": true,
+          "execution_result": "succeeded",
+          "delivery_state": null,
+          "usage_source": "provider",
+          "usage_status": "reported",
+          "usage_quantities": {
+            "input": "7697",
+            "output": "49",
+            "cache_hit": "7680",
+            "cache_miss": "17",
+            "cache_write": "0",
+            "thinking_mode": "1",
+            "cache_read_mode": "1"
+          },
+          "evidence_refs": [
+            "router:39560113-9c6e-4e0a-90e3-c20c498a12d6:upstream-response",
+            "bailian-request:2abc2254-c028-9f50-b9de-89b5ee545f98",
+            "bailian-attempt:39560113-9c6e-4e0a-90e3-c20c498a12d6",
+            "bailian-cache:explicit",
+            "response-body:sha256:8bf47fd2ec76220103f711772c77787d0f29ae0fa95bb184b5b550599ad85264"
+          ]
+        },
+        {
+          "observation_id": "01a1f45f-f6ab-7fe0-8aa9-b00c8a9cae09",
+          "producer_role": "ai_proxy",
+          "kind": "call_delivery",
+          "state": "accepted",
+          "call_id": "ec16b5b8-f211-4620-929d-14920cd9f951",
+          "http_status": null,
+          "body_complete": null,
+          "execution_result": null,
+          "delivery_state": "succeeded",
+          "usage_source": "provider",
+          "usage_status": "reported",
+          "usage_quantities": {
+            "input": "7697",
+            "output": "49",
+            "cache_hit": "7680",
+            "cache_miss": "17",
+            "cache_write": "0",
+            "thinking_mode": "1",
+            "cache_read_mode": "1"
+          },
+          "evidence_refs": [
+            "router:39560113-9c6e-4e0a-90e3-c20c498a12d6:upstream-response",
+            "bailian-request:2abc2254-c028-9f50-b9de-89b5ee545f98",
+            "bailian-attempt:39560113-9c6e-4e0a-90e3-c20c498a12d6",
+            "bailian-cache:explicit",
+            "response-body:sha256:8bf47fd2ec76220103f711772c77787d0f29ae0fa95bb184b5b550599ad85264"
+          ]
+        }
+      ]
+    }
+  }
+}

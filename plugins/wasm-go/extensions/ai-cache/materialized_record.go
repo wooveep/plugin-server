@@ -12,6 +12,7 @@ import (
 	"github.com/higress-group/wasm-go/pkg/ai/executionfacts"
 	"github.com/higress-group/wasm-go/pkg/ai/memorycache"
 	"github.com/higress-group/wasm-go/pkg/ai/protocol"
+	"github.com/higress-group/wasm-go/pkg/ai/ssepacer"
 	logs "github.com/higress-group/wasm-go/pkg/log"
 	"github.com/higress-group/wasm-go/pkg/wrapper"
 )
@@ -176,6 +177,13 @@ func replayMaterializedRecord(record MaterializedReplayRecord, stream bool, ctx 
 			return
 		}
 		ctx.SetContext(CACHE_LOCAL_REPLAY_KEY, true)
+		if stream {
+			if limit := cacheSSEOutputTokensPerSec(ctx); limit > 0 {
+				ctx.SetContext(CACHE_PACED_REPLAY_KEY, &ssepacer.GatewayStreamState{
+					Pacer: ssepacer.NewStreamPacer(ssepacer.DefaultConfig(limit, ssepacerProtocolForKind(record.Protocol))),
+				})
+			}
+		}
 		ctx.SetUserAttribute("cache_status", "hit")
 		ctx.SetUserAttribute("upstream_invoked", false)
 		ctx.WriteUserAttributeToLogWithKey(wrapper.AILogKey)
@@ -224,6 +232,30 @@ func isSupportedThinProtocol(kind protocol.ProtocolKind) bool {
 		return true
 	default:
 		return false
+	}
+}
+
+func cacheSSEOutputTokensPerSec(ctx wrapper.HttpContext) uint64 {
+	if limit, ok := ctx.GetContext(CACHE_SSE_LIMIT_KEY).(uint64); ok && limit > 0 {
+		return limit
+	}
+	if limit := ssepacer.ReadLimit(); limit > 0 {
+		ctx.SetContext(CACHE_SSE_LIMIT_KEY, limit)
+		return limit
+	}
+	return 0
+}
+
+func ssepacerProtocolForKind(kind protocol.ProtocolKind) ssepacer.Protocol {
+	switch kind {
+	case protocol.ProtocolChatCompletions:
+		return ssepacer.ProtocolChatCompletions
+	case protocol.ProtocolMessages:
+		return ssepacer.ProtocolMessages
+	case protocol.ProtocolResponses:
+		return ssepacer.ProtocolResponses
+	default:
+		return ssepacer.ProtocolAuto
 	}
 }
 

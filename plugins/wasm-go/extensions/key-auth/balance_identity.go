@@ -56,6 +56,9 @@ func removeBalanceIdentityHeaders() error {
 	if err := serviceidentity.Clear(); err != nil {
 		return err
 	}
+	if err := clearSSEOutputRateLimit(); err != nil {
+		return err
+	}
 	if err := proxywasm.RemoveHttpRequestHeader(serviceidentity.ServiceHeader); err != nil && !errors.Is(err, types.ErrorStatusNotFound) {
 		return err
 	}

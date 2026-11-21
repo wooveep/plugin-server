@@ -12,6 +12,7 @@ import (
 	"github.com/higress-group/proxy-wasm-go-sdk/proxywasm/types"
 	"github.com/higress-group/wasm-go/pkg/log"
 	"github.com/higress-group/wasm-go/pkg/wrapper"
+	"github.com/tidwall/gjson"
 )
 
 // claudeProvider is the provider for Claude service.
@@ -401,14 +402,45 @@ func (c *claudeProvider) OnRequestBody(ctx wrapper.HttpContext, apiName ApiName,
 
 func (c *claudeProvider) TransformRequestBody(ctx wrapper.HttpContext, apiName ApiName, body []byte) ([]byte, error) {
 	if apiName != ApiNameChatCompletion {
-		return c.config.defaultTransformRequestBody(ctx, apiName, body)
+		transformed, err := c.config.defaultTransformRequestBody(ctx, apiName, body)
+		if err != nil {
+			return nil, err
+		}
+		if !c.config.managedRequest && !c.config.IsOriginal() && apiName == ApiNameAnthropicMessages {
+			model := gjson.GetBytes(transformed, "model").String()
+			cap := ResolvePromptCacheCapability(PromptCacheTargetInput{
+				Supplier:   providerTypeClaude,
+				Host:       claudeDomain,
+				Model:      model,
+				WireFormat: WireAnthropicMessages,
+			})
+			if updated, applied, cacheErr := ApplyInRequestExplicitPromptCache(transformed, cap); cacheErr == nil && applied {
+				transformed = updated
+			}
+		}
+		return transformed, nil
 	}
 	request := &chatCompletionRequest{}
 	if err := c.config.parseRequestAndMapModel(ctx, request, body); err != nil {
 		return nil, err
 	}
 	claudeRequest := c.buildClaudeTextGenRequest(request)
-	return json.Marshal(claudeRequest)
+	encoded, err := json.Marshal(claudeRequest)
+	if err != nil {
+		return nil, err
+	}
+	if !c.config.managedRequest && !c.config.IsOriginal() {
+		cap := ResolvePromptCacheCapability(PromptCacheTargetInput{
+			Supplier:   providerTypeClaude,
+			Host:       claudeDomain,
+			Model:      claudeRequest.Model,
+			WireFormat: WireAnthropicMessages,
+		})
+		if updated, applied, cacheErr := ApplyInRequestExplicitPromptCache(encoded, cap); cacheErr == nil && applied {
+			encoded = updated
+		}
+	}
+	return encoded, nil
 }
 
 func (c *claudeProvider) TransformResponseBody(ctx wrapper.HttpContext, apiName ApiName, body []byte) ([]byte, error) {

@@ -43,6 +43,8 @@ const (
 	DefaultRejectedCode uint32 = 429
 	DefaultRejectedMsg  string = "Too many requests"
 
+	DefaultStreamFlushIntervalMS int64 = 1000
+
 	Second           int64 = 1
 	SecondsPerMinute       = 60 * Second
 	SecondsPerHour         = 60 * SecondsPerMinute
@@ -60,14 +62,15 @@ var timeWindows = map[string]int64{
 }
 
 type AiTokenRateLimitConfig struct {
-	RuleName         string                           // 限流规则名称
-	GlobalThreshold  *GlobalThreshold                 // 全局限流配置
-	RuleItems        []LimitRuleItem                  // 限流规则项
-	RejectedCode     uint32                           // 当请求超过阈值被拒绝时,返回的HTTP状态码
-	RejectedMsg      string                           // 当请求超过阈值被拒绝时,返回的响应体
-	LocalReplyPolicy *clientresponse.LocalReplyPolicy // 可选本地错误直接编码策略
-	RedisClient      wrapper.RedisClient
-	CounterMetrics   map[string]proxywasm.MetricCounter // Metrics
+	RuleName              string                           // 限流规则名称
+	GlobalThreshold       *GlobalThreshold                 // 全局限流配置
+	RuleItems             []LimitRuleItem                  // 限流规则项
+	RejectedCode          uint32                           // 当请求超过阈值被拒绝时,返回的HTTP状态码
+	RejectedMsg           string                           // 当请求超过阈值被拒绝时,返回的响应体
+	StreamFlushIntervalMS int64                            // 流式响应中间刷入周期(毫秒),默认1000
+	LocalReplyPolicy      *clientresponse.LocalReplyPolicy // 可选本地错误直接编码策略
+	RedisClient           wrapper.RedisClient
+	CounterMetrics        map[string]proxywasm.MetricCounter // Metrics
 }
 
 type GlobalThreshold struct {
@@ -174,6 +177,9 @@ func ParseAiTokenRateLimitConfig(json gjson.Result, config *AiTokenRateLimitConf
 		config.RejectedMsg = rejectedMsg.String()
 	} else {
 		config.RejectedMsg = DefaultRejectedMsg
+	}
+	if flushMS := json.Get("stream_flush_interval_ms").Int(); flushMS > 0 {
+		config.StreamFlushIntervalMS = flushMS
 	}
 	localReplyPolicy, err := clientresponse.ParseLocalReplyPolicyField(json)
 	if err != nil {

@@ -164,11 +164,32 @@ func (m *qwenProvider) TransformRequestBodyHeaders(ctx wrapper.HttpContext, apiN
 				return modifiedBody, err
 			}
 		}
+		if !m.config.managedRequest && !m.config.IsOriginal() {
+			var wireFormat WireFormat
+			switch apiName {
+			case ApiNameChatCompletion:
+				wireFormat = WireChatCompletions
+			case ApiNameAnthropicMessages:
+				wireFormat = WireAnthropicMessages
+			}
+			if wireFormat.Valid() {
+				modifiedBody = m.applyUnmanagedPromptCache(modifiedBody, mappedModel, wireFormat)
+			}
+		}
 		return modifiedBody, nil
 	}
 	switch apiName {
 	case ApiNameChatCompletion:
 		return m.onChatCompletionRequestBody(ctx, body, headers)
+	case ApiNameAnthropicMessages:
+		modifiedBody, err := m.config.defaultTransformRequestBody(ctx, apiName, body)
+		if err != nil {
+			return modifiedBody, err
+		}
+		if !m.config.managedRequest && !m.config.IsOriginal() {
+			modifiedBody = m.applyUnmanagedPromptCache(modifiedBody, gjson.GetBytes(modifiedBody, "model").String(), WireAnthropicMessages)
+		}
+		return modifiedBody, nil
 	case ApiNameEmbeddings:
 		return m.onEmbeddingsRequestBody(ctx, body)
 	case ApiNameImageGeneration:
@@ -178,6 +199,23 @@ func (m *qwenProvider) TransformRequestBodyHeaders(ctx wrapper.HttpContext, apiN
 	default:
 		return m.config.defaultTransformRequestBody(ctx, apiName, body)
 	}
+}
+
+func (m *qwenProvider) applyUnmanagedPromptCache(body []byte, model string, wireFormat WireFormat) []byte {
+	host := m.config.qwenDomain
+	if host == "" {
+		host = qwenDefaultDomain
+	}
+	cap := ResolvePromptCacheCapability(PromptCacheTargetInput{
+		Supplier:   providerTypeQwen,
+		Host:       host,
+		Model:      model,
+		WireFormat: wireFormat,
+	})
+	if updated, applied, err := ApplyInRequestExplicitPromptCache(body, cap); err == nil && applied {
+		return updated
+	}
+	return body
 }
 
 func (m *qwenProvider) GetProviderType() string {
@@ -228,7 +266,19 @@ func (m *qwenProvider) onChatCompletionRequestBody(ctx wrapper.HttpContext, body
 		headers.Del("X-DashScope-SSE")
 	}
 
-	return m.buildQwenGenerationRequest(ctx, request, body, streaming, headers.Get(":path") == qwenMultimodalGenerationPath)
+	multimodal := headers.Get(":path") == qwenMultimodalGenerationPath
+	nativeBody, err := m.buildQwenGenerationRequest(ctx, request, body, streaming, multimodal)
+	if err != nil {
+		return nil, err
+	}
+	if !m.config.managedRequest && !m.config.IsOriginal() {
+		wireFormat := WireDashScopeText
+		if multimodal {
+			wireFormat = WireDashScopeMultimodal
+		}
+		nativeBody = m.applyUnmanagedPromptCache(nativeBody, request.Model, wireFormat)
+	}
+	return nativeBody, nil
 }
 
 func (m *qwenProvider) onEmbeddingsRequestBody(ctx wrapper.HttpContext, body []byte) ([]byte, error) {

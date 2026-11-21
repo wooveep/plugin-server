@@ -1,0 +1,57 @@
+{
+  "model": "cir-qwen3-vl-plus",
+  "upstream_protocol": "dashscope_multimodal",
+  "image_size": "32x32",
+  "results": [
+    {
+      "protocol": "openai_chat",
+      "path": "/v1/chat/completions",
+      "status": 200,
+      "ok": true,
+      "usage": {
+        "completion_tokens": 4,
+        "completion_tokens_details": {
+          "text_tokens": 4
+        },
+        "prompt_tokens": 87,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "total_tokens": 91
+      },
+      "preview": "Solid red color"
+    },
+    {
+      "protocol": "openai_responses",
+      "path": "/v1/responses",
+      "status": 200,
+      "ok": true,
+      "usage": {
+        "input_tokens": 87,
+        "input_tokens_details": {
+          "cached_tokens": 0
+        },
+        "output_tokens": 4,
+        "total_tokens": 91
+      },
+      "preview": "[{'id': 'item_pf_42c384459f85d534b26272a88362062c', 'type': 'message', 'status': 'completed', 'role': 'assistant', 'content': [{'type': 'output_text', 'text': 'Solid red color', 'annotations': []}]}]"
+    },
+    {
+      "protocol": "anthropic_messages",
+      "path": "/v1/messages",
+      "status": 200,
+      "ok": true,
+      "usage": {
+        "cache_read_input_tokens": 0,
+        "input_tokens": 87,
+        "output_tokens": 4
+      },
+      "preview": [
+        {
+          "type": "text",
+          "text": "Solid red background"
+        }
+      ]
+    }
+  ]
+}

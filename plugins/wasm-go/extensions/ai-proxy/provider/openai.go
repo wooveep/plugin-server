@@ -11,6 +11,7 @@ import (
 	"github.com/higress-group/proxy-wasm-go-sdk/proxywasm/types"
 	"github.com/higress-group/wasm-go/pkg/log"
 	"github.com/higress-group/wasm-go/pkg/wrapper"
+	"github.com/tidwall/gjson"
 )
 
 // openaiProvider is the provider for OpenAI service.
@@ -252,5 +253,37 @@ func (m *openaiProvider) TransformRequestBody(ctx wrapper.HttpContext, apiName A
 		request.ResponseFormat = m.config.responseJsonSchema
 		body, _ = json.Marshal(request)
 	}
-	return m.config.defaultTransformRequestBody(ctx, apiName, body)
+	transformed, err := m.config.defaultTransformRequestBody(ctx, apiName, body)
+	if err != nil {
+		return nil, err
+	}
+	if !m.config.managedRequest && !m.config.IsOriginal() {
+		var wireFormat WireFormat
+		switch apiName {
+		case ApiNameChatCompletion:
+			wireFormat = WireChatCompletions
+		case ApiNameResponses:
+			wireFormat = WireOpenAIResponses
+		}
+		if wireFormat != "" {
+			host := defaultOpenaiDomain
+			if m.customDomain != "" {
+				host = m.customDomain
+			}
+			if m.config.providerDomain != "" {
+				host = m.config.providerDomain
+			}
+			model := gjson.GetBytes(transformed, "model").String()
+			cap := ResolvePromptCacheCapability(PromptCacheTargetInput{
+				Supplier:   providerTypeOpenAI,
+				Host:       host,
+				Model:      model,
+				WireFormat: wireFormat,
+			})
+			if updated, applied, cacheErr := ApplyInRequestExplicitPromptCache(transformed, cap); cacheErr == nil && applied {
+				transformed = updated
+			}
+		}
+	}
+	return transformed, nil
 }
