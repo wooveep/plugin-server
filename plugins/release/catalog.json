@@ -1470,7 +1470,7 @@
         }
       },
       "metadataDir": "plugins/wasm-go/resources/plugins/ai-cache",
-      "declaredVersion": "2.0.41"
+      "declaredVersion": "2.0.42"
     },
     {
       "logicalId": "ai-context-limit",
@@ -1573,7 +1573,7 @@
         }
       },
       "metadataDir": "plugins/wasm-go/resources/plugins/ai-history",
-      "declaredVersion": "2.0.26"
+      "declaredVersion": "2.0.27"
     },
     {
       "logicalId": "ai-image-reader",
@@ -1753,7 +1753,7 @@
         }
       },
       "metadataDir": "plugins/wasm-go/resources/plugins/ai-proxy",
-      "declaredVersion": "2.0.108"
+      "declaredVersion": "2.0.109"
     },
     {
       "logicalId": "ai-quota",
@@ -2418,7 +2418,7 @@
         }
       },
       "metadataDir": "plugins/wasm-go/resources/plugins/model-mapper",
-      "declaredVersion": "2.0.19"
+      "declaredVersion": "2.0.20"
     },
     {
       "logicalId": "model-router",
@@ -3120,7 +3120,7 @@
           "urlForm": "http"
         }
       },
-      "declaredVersion": "0.1.30"
+      "declaredVersion": "0.1.31"
     },
     {
       "logicalId": "key-auth",
