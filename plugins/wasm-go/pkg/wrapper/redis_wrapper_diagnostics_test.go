@@ -200,3 +200,37 @@ func TestRedisCallDiagnosticsPreserveOneAuthenticationRetryAndCompletion(t *test
 		})
 	}
 }
+
+func TestRedisCallRetriesOnceOnHostStatusDisconnect(t *testing.T) {
+	query := respString([]interface{}{"GET", redisDiagnosticSentinel})
+	ready, callbacks, auths, dispatches := true, 0, 0, 0
+	var result resp.Value
+	dispatch := func(cluster string, q []byte, callback func(int, int)) (uint32, error) {
+		dispatches++
+		return proxywasm.DispatchRedisCall(cluster, q, callback)
+	}
+	checkReady := func() error {
+		auths++
+		ready = true
+		return nil
+	}
+	host, id := redisDiagnosticHost(t, func() types.Action {
+		require.NoError(t, redisCallWithDispatch("owned-redis", query, func(reply resp.Value) { callbacks++; result = reply }, &ready, checkReady, dispatch))
+		return types.ActionContinue
+	})
+	host.CallOnRequestHeaders(id, [][2]string{{":authority", "owned.example.test"}}, true)
+	calls := host.GetRedisCalloutAttributesFromContext(id)
+	require.Len(t, calls, 1)
+	host.CallOnRedisCallResponse(calls[0].CalloutID, 1, nil)
+	require.Equal(t, 1, auths)
+	require.Equal(t, 2, dispatches)
+	require.Zero(t, callbacks)
+
+	calls = host.GetRedisCalloutAttributesFromContext(id)
+	require.Len(t, calls, 1)
+	host.CallOnRedisCallResponse(calls[0].CalloutID, 0, []byte("+OK\r\n"))
+	require.Equal(t, 1, callbacks)
+	require.NoError(t, result.Error())
+	require.Equal(t, "OK", result.String())
+	host.CompleteHttpContext(id)
+}
