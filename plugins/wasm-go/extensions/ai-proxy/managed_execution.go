@@ -229,7 +229,7 @@ func configureManagedExecution(value gjson.Result, cfg *config.PluginConfig) err
 		}
 		redis := parsed.settings.Redis
 		client := wrapper.NewRedisClusterClient(wrapper.FQDNCluster{FQDN: redis.ServiceName, Port: int64(redis.ServicePort)})
-		if err := client.Init(redis.Username, redis.Password, redis.Timeout, wrapper.WithDataBase(redis.Database)); err != nil {
+		if err := client.Init(redis.Username, redis.Password, max(redis.Timeout, 30000), wrapper.WithDataBase(redis.Database)); err != nil {
 			return errors.New("media Router Redis initialization failed")
 		}
 		parsed.priceRedis = client
@@ -265,7 +265,7 @@ func configureManagedExecution(value gjson.Result, cfg *config.PluginConfig) err
 	}
 	redis := parsed.settings.Redis
 	client := wrapper.NewRedisEventClient(wrapper.FQDNCluster{FQDN: redis.ServiceName, Port: int64(redis.ServicePort)}, proxywasm.DispatchRedisCallInBackground)
-	if err := client.Init(redis.Username, redis.Password, redis.Timeout, wrapper.WithDataBase(redis.Database)); err != nil {
+	if err := client.Init(redis.Username, redis.Password, max(redis.Timeout, 30000), wrapper.WithDataBase(redis.Database)); err != nil {
 		return errors.New("managed execution Redis initialization failed")
 	}
 	parsed.redis = client
