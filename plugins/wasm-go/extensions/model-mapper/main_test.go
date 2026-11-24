@@ -215,3 +215,24 @@ func TestMapperRejectsAmbiguousControlledConfiguration(t *testing.T) {
 		}
 	})
 }
+
+func TestMapperAcceptsMultimodalBodyOverOneMiBWithinLimit(t *testing.T) {
+	test.RunTest(t, func(t *testing.T) {
+		host, status := test.NewTestHost(json.RawMessage(captureConfig))
+		defer host.Reset()
+		require.Equal(t, types.OnPluginStartStatusOK, status)
+
+		raw := []byte(`{"model":"public.v1","input":[{"role":"user","content":[{"type":"input_image","image_url":"data:image/png;base64,` + strings.Repeat("A", 1_500_000) + `"}]}]}`)
+		headers := append(mapperHeaders(), [2]string{"content-length", fmt.Sprint(len(raw))})
+		require.Equal(t, types.HeaderStopIteration, host.CallOnHttpRequestHeaders(headers))
+		require.Equal(t, types.ActionContinue, host.CallOnHttpRequestBody(raw))
+		require.Nil(t, host.GetLocalResponse())
+
+		basis, err := bodybasis.Read(host.GetRequestHeaders())
+		require.NoError(t, err)
+		require.Equal(t, "public.v1", basis.PublicModel())
+		require.Equal(t, bodybasis.DigestBytes(raw), basis.Digest())
+		require.Equal(t, strings.Replace(string(raw), `"public.v1"`, `"provider.v2"`, 1), string(host.GetRequestBody()))
+		host.CompleteHttp()
+	})
+}

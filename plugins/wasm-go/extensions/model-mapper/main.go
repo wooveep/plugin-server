@@ -24,7 +24,7 @@ import (
 // @Priority 200
 
 const (
-	maxRequestBodyBytes = 1 << 20
+	maxRequestBodyBytes = bodybasis.MaxBodyBytes
 	maxRuntimeBodyBytes = 100 * 1024 * 1024
 	rejectedContextKey  = "model-mapper.rejected"
 	mappedContextKey    = "model-mapper.mapped"

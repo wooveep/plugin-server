@@ -2,6 +2,7 @@
 package bodybasis
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -15,6 +16,7 @@ import (
 const (
 	DigestHeader      = "x-modelfusion-original-body-digest"
 	PublicModelHeader = "x-modelfusion-original-public-model"
+	MaxBodyBytes      = 32 << 20
 )
 
 // Snapshot holds values, not aliases of the body or a mutable header map.
@@ -49,19 +51,38 @@ func ValidateModel(model string) error {
 	return nil
 }
 
-// Capture captures the original root model and its mf-json.v1 digest. It does
-// not change raw; subsequent model mapping and sending retain their raw bytes.
-// The complete input is validated, including nested duplicate keys and numbers.
+// Capture captures the original root model and body digest. Requests within
+// mfjson.MaxInputBytes (1 MiB) use mf-json.v1 canonicalization; larger requests
+// up to MaxBodyBytes (32 MiB) are validated via mfjson.ValidateRuntimeBody and
+// digested over their raw bytes to avoid multi-megabyte re-encoding overhead.
 func Capture(raw []byte) (Snapshot, error) {
-	canonical, err := mfjson.Canonicalize(raw)
-	if err != nil {
-		return Snapshot{}, err
-	}
-	if canonical[0] != '{' {
-		return Snapshot{}, errors.New("request must be a JSON object")
+	var (
+		parseSource []byte
+		digest      string
+	)
+	if len(raw) <= mfjson.MaxInputBytes {
+		canonical, err := mfjson.Canonicalize(raw)
+		if err != nil {
+			return Snapshot{}, err
+		}
+		if canonical[0] != '{' {
+			return Snapshot{}, errors.New("request must be a JSON object")
+		}
+		parseSource = canonical
+		digest = DigestBytes(canonical)
+	} else {
+		if err := mfjson.ValidateRuntimeBody(raw, MaxBodyBytes); err != nil {
+			return Snapshot{}, err
+		}
+		trimmed := bytes.TrimSpace(raw)
+		if len(trimmed) == 0 || trimmed[0] != '{' {
+			return Snapshot{}, errors.New("request must be a JSON object")
+		}
+		parseSource = raw
+		digest = DigestBytes(raw)
 	}
 	var object map[string]json.RawMessage
-	if err := json.Unmarshal(canonical, &object); err != nil {
+	if err := json.Unmarshal(parseSource, &object); err != nil {
 		return Snapshot{}, errors.New("invalid JSON object")
 	}
 	var model string
@@ -71,7 +92,7 @@ func Capture(raw []byte) (Snapshot, error) {
 	if err := ValidateModel(model); err != nil {
 		return Snapshot{}, err
 	}
-	return Snapshot{digest: DigestBytes(canonical), publicModel: model}, nil
+	return Snapshot{digest: digest, publicModel: model}, nil
 }
 
 // Read validates exactly one occurrence of each reserved header. It does not

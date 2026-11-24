@@ -111,3 +111,34 @@ func TestReadRequiresCompleteUnambiguousCanonicalHeaders(t *testing.T) {
 		t.Fatal("zero snapshot must not be accepted")
 	}
 }
+
+func TestCaptureLargeBodyUsesValidateRuntimeBodyAndRawDigest(t *testing.T) {
+	payload := strings.Repeat("a", 1_500_000)
+	raw := []byte(" {\n  \"model\": \"public.v1\", \"image\": \"" + payload + "\"\n}\n")
+	snapshot, err := bodybasis.Capture(raw)
+	if err != nil {
+		t.Fatalf("expected >1MiB request within 32MiB limit to succeed, got: %v", err)
+	}
+	if snapshot.PublicModel() != "public.v1" {
+		t.Fatalf("unexpected model: %q", snapshot.PublicModel())
+	}
+	if snapshot.Digest() != bodybasis.DigestBytes(raw) {
+		t.Fatalf("expected raw SHA-256 digest for >1MiB request, got %q want %q", snapshot.Digest(), bodybasis.DigestBytes(raw))
+	}
+
+	dupRaw := []byte(`{"model":"public.v1","model":"public.v2","image":"` + payload + `"}`)
+	if _, err := bodybasis.Capture(dupRaw); err == nil {
+		t.Fatal("expected duplicate key in >1MiB request to be rejected")
+	}
+
+	arrayRaw := []byte(`["` + payload + `"]`)
+	if _, err := bodybasis.Capture(arrayRaw); err == nil {
+		t.Fatal("expected non-object >1MiB request to be rejected")
+	}
+
+	oversized := append([]byte(`{"model":"public.v1","image":"`), bytes.Repeat([]byte("b"), bodybasis.MaxBodyBytes)...)
+	oversized = append(oversized, []byte(`"}`)...)
+	if _, err := bodybasis.Capture(oversized); err == nil {
+		t.Fatal("expected >32MiB request to be rejected")
+	}
+}
