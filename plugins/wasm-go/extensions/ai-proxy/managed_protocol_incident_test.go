@@ -40,8 +40,9 @@ func incidentProtocolRouter(t *testing.T, protocol, mode string, stream bool, re
 	return h
 }
 
-// #12: buffered JSON still waits for durable resources; failed delivery must
-// retain original metering even though it cannot disclose the new aliases.
+// Buffered JSON fails open on auxiliary Redis alias persistence failures,
+// matching the streaming path: preserve the verified upstream 200 response
+// and usage, record a fact gap, and leave resourcesSaved=false.
 func TestResponsesIncidentJSONAliasFailureKeepsBoundaryAndUsage(t *testing.T) {
 	for _, mode := range []string{"auto", "passthrough"} {
 		t.Run(mode, func(t *testing.T) {
@@ -54,16 +55,17 @@ func TestResponsesIncidentJSONAliasFailureKeepsBoundaryAndUsage(t *testing.T) {
 			h.host.CallOnRedisCallResponse(writes[0].CalloutID, 0, []byte("-OOM owned alias write unavailable\r\n"))
 			status, err := managedSingleHeader(h.host.GetCurrentResponseHeaders(h.id), ":status")
 			require.NoError(t, err)
-			require.Equal(t, "503", status)
+			require.Equal(t, "200", status)
 			wire := h.host.GetCurrentResponseBody(h.id)
-			require.True(t, gjson.GetBytes(wire, "error").Exists())
-			require.NotContains(t, string(wire), "native-response")
-			require.NotContains(t, string(wire), "resp_pf_")
+			require.False(t, gjson.GetBytes(wire, "error").Exists())
 			state := h.ctx.GetContext(managedExecutionContextKey).(*managedExecutionState)
 			require.False(t, state.resourcesSaved)
-			require.Equal(t, "failed", state.lastDelivery.Envelope().DeliveryState)
+			require.Equal(t, "succeeded", state.lastDelivery.Envelope().DeliveryState)
 			require.Equal(t, "17", state.lastDelivery.Envelope().Usage.Quantities["input"])
 			require.Equal(t, "5", state.lastDelivery.Envelope().Usage.Quantities["output"])
+			entry, _ := readManagedAccessLog(t, h)
+			require.True(t, entry.FactGap)
+			require.Contains(t, entry.ReasonCodes, "resource_reference_write_failed")
 			raw, err := h.host.GetProperty([]string{observedusage.Property})
 			require.NoError(t, err)
 			require.Equal(t, "17", gjson.GetBytes(raw, "input").String())
@@ -119,12 +121,7 @@ func TestResponsesIncidentTextRouterProtocolDeliveryMatrix(t *testing.T) {
 					require.Positive(t, appends)
 					require.NotNil(t, state.lastDelivery)
 					delivery := state.lastDelivery.Envelope()
-					bufferedAliasFailure := protocol == clientresponse.Responses && !stream && failedWrite
-					expectedDelivery := "succeeded"
-					if bufferedAliasFailure {
-						expectedDelivery = "failed"
-					}
-					require.Equal(t, expectedDelivery, delivery.DeliveryState)
+					require.Equal(t, "succeeded", delivery.DeliveryState)
 					require.Equal(t, "17", delivery.Usage.Quantities["input"])
 					require.Equal(t, "5", delivery.Usage.Quantities["output"])
 					if failedWrite {
@@ -135,11 +132,7 @@ func TestResponsesIncidentTextRouterProtocolDeliveryMatrix(t *testing.T) {
 					require.Equal(t, "17", gjson.GetBytes(raw, "input").String())
 					require.Equal(t, "5", gjson.GetBytes(raw, "output").String())
 					wire := string(h.host.GetCurrentResponseBody(h.id))
-					if bufferedAliasFailure {
-						require.True(t, gjson.Get(wire, "error").Exists())
-					} else {
-						require.Contains(t, wire, "hello")
-					}
+					require.Contains(t, wire, "hello")
 					if stream {
 						terminal := map[string]string{clientresponse.Chat: "[DONE]", clientresponse.Responses: "event: response.completed", clientresponse.Messages: "event: message_stop"}[protocol]
 						require.Contains(t, wire, terminal)

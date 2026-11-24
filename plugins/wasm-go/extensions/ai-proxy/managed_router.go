@@ -495,9 +495,10 @@ func finishManagedRouterJSON(ctx wrapper.HttpContext, s *managedExecutionState, 
 		if (s.config.profile.InputProtocol == clientresponse.Responses || s.publicAliases.HasSignedToolCalls()) && !r.projectionFailed && *r.status >= 200 && *r.status < 300 {
 			handleError := func(err error) {
 				if err != nil {
-					r.projectionFailed = true
+					// Fail open on auxiliary alias persistence failures, matching the
+					// streaming branch so a verified upstream 2xx response is never
+					// replaced with a synthetic 503.
 					managedFactGap(ctx, "resource_reference_write_failed")
-					replaceManagedRouterFailure(ctx, s, clientresponse.Failure{Kind: clientresponse.FailureConfiguration})
 				}
 			}
 			pending, err := saveManagedRouterResources(ctx, s, func(err error) {

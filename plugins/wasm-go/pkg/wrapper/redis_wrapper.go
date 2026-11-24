@@ -249,12 +249,10 @@ func redisCallAttempt(clusterName string, respQuery []byte, callback RedisRespon
 				}
 			}
 
-			// Keep the original one-time NOAUTH retry and callback ownership, and
-			// retry once on transient host disconnect (status=1) after re-checking readiness.
+			// Keep the original one-time NOAUTH retry and callback ownership.
 			shouldInvokeCallback := true
 			if responseValue.Error() != nil && readyPtr != nil && checkReadyFunc != nil {
-				isNoAuth := strings.Contains(responseValue.Error().Error(), "NOAUTH Authentication required")
-				if isNoAuth || (status == 1 && trace.attempt == 0) {
+				if strings.Contains(responseValue.Error().Error(), "NOAUTH Authentication required") {
 					*readyPtr = false
 					authStarted := time.Now()
 					if err := checkReadyFunc(); err == nil {
