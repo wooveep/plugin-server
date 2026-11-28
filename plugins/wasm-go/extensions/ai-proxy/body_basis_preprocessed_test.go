@@ -26,8 +26,13 @@ func TestFirstBodyProxyKeepsOriginalAfterBothProcessorsAndMapper(t *testing.T) {
 			mapped := []byte(strings.Replace(tc.AfterMemory, `"model":"public-model"`, `"model":"upstream-model"`, 1))
 			h.start(t, original, mapped)
 			calls := h.host.GetCalloutAttributesFromContext(h.id)
-			if len(calls) != 1 || string(calls[0].Body) != string(mapped) {
-				t.Fatal("native protocol must send the exact body handed off by mapper once")
+			wantBody := string(mapped)
+			if tc.ClientProtocol == managedProtocolMessages {
+				// The generic upstream-model fixture has no supported explicit cache mechanism.
+				wantBody = strings.Replace(wantBody, `,"cache_control":{"type":"ephemeral"}`, "", 1)
+			}
+			if len(calls) != 1 || string(calls[0].Body) != wantBody {
+				t.Fatal("expected one provider send with the mapped body and supported cache fields")
 			}
 			for _, header := range calls[0].Headers {
 				if strings.EqualFold(header[0], bodybasis.DigestHeader) || strings.EqualFold(header[0], bodybasis.PublicModelHeader) {
@@ -54,7 +59,7 @@ func TestFirstBodyProxyKeepsOriginalAfterBothProcessorsAndMapper(t *testing.T) {
 				t.Fatal("registration replaced the original client body/model with preprocessed context")
 			}
 			state := h.ctx.GetContext(managedExecutionContextKey).(*managedExecutionState)
-			if state.original.OutboundBodyDigest != managedBodyDigest(mapped) || state.original.UpstreamModel != "upstream-model" {
+			if state.original.OutboundBodyDigest != managedBodyDigest(calls[0].Body) || state.original.UpstreamModel != "upstream-model" {
 				t.Fatal("actual outgoing body digest must cover the final mapped native bytes")
 			}
 			if selection["original_body_digest"] == state.original.OutboundBodyDigest {

@@ -470,7 +470,12 @@ func TestQwenNativeMessagesAndResponsesThinkingAndCacheMatrix(t *testing.T) {
 								}
 								require.True(t, slices.Contains(fact.EvidenceRefs, "bailian-request:"+reqID), "refs=%v", fact.EvidenceRefs)
 								require.True(t, slices.Contains(fact.EvidenceRefs, wantThinkingEvidence), "refs=%v", fact.EvidenceRefs)
-								require.True(t, slices.Contains(fact.EvidenceRefs, cc.wantCacheEvidence), "refs=%v", fact.EvidenceRefs)
+								wantCacheEvidence := cc.wantCacheEvidence
+								if protocol == managedProtocolResponses {
+									// Bailian Responses strips block-level cache markers. Its reported read/write counts still apply.
+									wantCacheEvidence = "bailian-cache:implicit"
+								}
+								require.Contains(t, fact.EvidenceRefs, wantCacheEvidence)
 							}
 							h.host.CompleteHttpContext(h.id)
 						})
@@ -789,11 +794,11 @@ func TestAllSuppliersNormalizeThinkingModeAndImplicitCacheAcrossRouterAndHTTPCal
 
 func TestManagedMetering_OpenAIExplicitBreakpointCacheReadMode(t *testing.T) {
 	for _, tc := range []struct {
-		name           string
-		protocol       string
-		upstreamPath   string
-		publicBody     string
-		upstreamReply  string
+		name          string
+		protocol      string
+		upstreamPath  string
+		publicBody    string
+		upstreamReply string
 	}{
 		{
 			name:          "chat_completions_prompt_cache_breakpoint",
